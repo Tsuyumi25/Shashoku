@@ -103,6 +103,9 @@ function close() {
   border-radius: 0.375rem;
   background: var(--background);
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+  /* Over the title bar's drag region the window would take every press; this
+     carves the panel out of it. */
+  -webkit-app-region: no-drag;
 }
 .effects-panel-head {
   display: flex;
