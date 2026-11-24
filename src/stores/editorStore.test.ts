@@ -51,6 +51,7 @@ import { addPageEntry, entryOnPage, everyText, faceTree, treeOf } from '@shared/
 import { offeredReadings } from '@shared/ocr/offer'
 import { defaultProjectJson, serializeProjectJson } from '@shared/project/schema'
 import type { AppearanceTarget } from '@/lib/appearance'
+import { screenToContentPx } from '@/lib/coords'
 
 const PAGE = 'p001.png'
 const FACE = 'face-a'
@@ -4366,5 +4367,32 @@ describe('ruler guides', () => {
     editor.cmdMoveGuide(PAGE, id, 40)
     editor.undo()
     expect(project.guidesOf(PAGE)).toEqual([])
+  })
+})
+
+describe('a canvas that changes size', () => {
+  const ORIGIN = { left: 0, top: 0 }
+
+  it('keeps the page point at its centre there, at the same zoom and turn', () => {
+    const editor = useEditorStore()
+    editor.resizeViewAroundCentre({ w: 1000, h: 700 })
+    Object.assign(editor.view, { scale: 1.7, tx: -120, ty: 45, rotate: 0.4 })
+    const centred = screenToContentPx(500, 350, ORIGIN, editor.view)
+
+    for (const size of [{ w: 760, h: 700 }, { w: 1300, h: 520 }]) {
+      editor.resizeViewAroundCentre(size)
+      const now = screenToContentPx(size.w / 2, size.h / 2, ORIGIN, editor.view)
+      expect(now.x).toBeCloseTo(centred.x, 6)
+      expect(now.y).toBeCloseTo(centred.y, 6)
+    }
+    expect(editor.view.scale).toBe(1.7)
+    expect(editor.view.rotate).toBe(0.4)
+  })
+
+  it('leaves the view alone on its first size, which nothing was centred in yet', () => {
+    const editor = useEditorStore()
+    Object.assign(editor.view, { scale: 1, tx: 30, ty: 40, rotate: 0 })
+    editor.resizeViewAroundCentre({ w: 800, h: 600 })
+    expect({ tx: editor.view.tx, ty: editor.view.ty }).toEqual({ tx: 30, ty: 40 })
   })
 })

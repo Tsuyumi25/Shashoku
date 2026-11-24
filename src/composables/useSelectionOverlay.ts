@@ -243,5 +243,5 @@ export function useSelectionOverlay(canvas: Ref<HTMLCanvasElement | null>, ready
 
   onBeforeUnmount(stopCrawl)
 
-  return { schedulePaint }
+  return { schedulePaint, paint }
 }

@@ -124,6 +124,8 @@ function schedulePaint() {
 }
 
 watch(picture, schedulePaint)
-watch(() => [props.view, props.container, pixelRatio.value] as const, schedulePaint, { deep: true })
+watch(() => [props.view, pixelRatio.value] as const, schedulePaint, { deep: true })
+// Painted now for the reason `StackRun` gives.
+watch(() => props.container, paint, { deep: true, flush: 'post' })
 onMounted(paint)
 </script>

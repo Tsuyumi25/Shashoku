@@ -1862,9 +1862,10 @@ useResizeObserver(containerRef, (entries) => {
   // A hidden mode measures 0x0; keeping the last real size means coming back
   // to this view finds the transform it was left with.
   if (!width || !height) return
-  editor.viewContainerSize = { w: width, h: height }
+  editor.resizeViewAroundCentre({ w: width, h: height })
   fitUnfittedPage()
-  selectionOverlay.schedulePaint()
+  // Drawn now rather than on the next frame: the overlay's bitmap is stretched to its box until it is redrawn.
+  selectionOverlay.paint()
 })
 
 /**

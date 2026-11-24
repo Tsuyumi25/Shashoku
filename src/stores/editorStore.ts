@@ -609,6 +609,13 @@ export const useEditorStore = defineStore('editor', () => {
     viewContentSize,
     viewFitArea,
   )
+
+  function resizeViewAroundCentre(size: Size) {
+    const before = viewContainerSize.value
+    if (before.w && before.h) panBy((size.w - before.w) / 2, (size.h - before.h) / 2)
+    viewContainerSize.value = size
+  }
+
   /** The page the view was last fitted to, so re-decoding one does not refit. */
   const viewFittedPage = ref<string | null>(null)
 
@@ -3435,6 +3442,7 @@ export const useEditorStore = defineStore('editor', () => {
     adjustFontSize,
     view,
     viewContainerSize,
+    resizeViewAroundCentre,
     viewContentSize,
     viewFittedPage,
     maskTarget,

@@ -347,10 +347,14 @@ watch(() => raster.revision, schedulePaint, { flush: 'sync' })
 watch(() => stroke.revision, schedulePaint)
 
 watch(
-  () => [props.view, props.container, props.place, pixelRatio.value] as const,
+  () => [props.view, props.place, pixelRatio.value] as const,
   schedulePaint,
   { deep: true },
 )
+// Painted now rather than on the next frame: a canvas shows its old bitmap
+// stretched to a box that changed size until it is drawn again, and a resize is
+// reported after layout and before the frame is painted, in time for this one.
+watch(() => props.container, paint, { deep: true, flush: 'post' })
 
 const pieces = computed(() => explode.piecesOf(props.view))
 watch(pieces, schedulePaint)
