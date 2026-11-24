@@ -62,6 +62,7 @@ const api: ShashokuApi = {
   setZoomLevel: (level) => webFrame.setZoomLevel(level),
   windowSetOverlay: (color, symbolColor) =>
     ipcRenderer.send(CHANNELS.windowSetOverlay, color, symbolColor),
+  windowSetMinWidth: (width) => ipcRenderer.send(CHANNELS.windowSetMinWidth, width),
   onWillClose: (handler) => {
     ipcRenderer.on(CHANNELS.windowWillClose, () => handler());
   },

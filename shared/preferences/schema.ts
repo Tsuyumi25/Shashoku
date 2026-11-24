@@ -81,6 +81,7 @@ export function parsePreferences(raw: string): Preferences {
     recentProjects,
     favorites,
     panelLayout,
+    columnWidths,
     sidePanel,
     effectsPanel,
     undoPixelSteps,
@@ -204,6 +205,11 @@ export function parsePreferences(raw: string): Preferences {
       if (typeof value === "string") prefs.panelLayout[key] = value;
     }
   }
+  if (isRecord(columnWidths)) {
+    for (const [key, value] of Object.entries(columnWidths)) {
+      if (typeof value === "number" && Number.isFinite(value) && value > 0) prefs.columnWidths[key] = value;
+    }
+  }
   if (sidePanel === "layers" || sidePanel === "labels") {
     prefs.sidePanel = sidePanel;
   }
@@ -316,6 +322,7 @@ export function serializePreferences(prefs: Preferences): string {
       recentProjects: prefs.recentProjects,
       favorites: prefs.favorites,
       panelLayout: prefs.panelLayout,
+      columnWidths: prefs.columnWidths,
       sidePanel: prefs.sidePanel,
       effectsPanel: prefs.effectsPanel,
       undoPixelSteps: prefs.undoPixelSteps,

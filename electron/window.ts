@@ -44,7 +44,6 @@ export function createWindow(): BrowserWindow {
     // The size the window restores to; it starts maximized regardless.
     width: 1400,
     height: 900,
-    minWidth: 640,
     minHeight: 480,
     title: "Shashoku",
     backgroundColor: "#262624",

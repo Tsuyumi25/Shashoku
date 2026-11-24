@@ -3,14 +3,14 @@
     <TitleBar />
     <ToolOptionsBar v-show="ui.view === 'editor'" />
 
-    <div class="flex min-h-0 flex-1">
+    <div class="@container flex min-h-0 flex-1">
       <!--
         Against the window's edge, where editors keep their tools, and only in
         the editor: every tool on it acts on the canvas, which no other view
         has. Its settings button rides along as a shortcut — the title bar's
         menu is the way in from everywhere else.
       -->
-      <div v-show="ui.view === 'editor'" class="flex w-9 shrink-0 flex-col border-r border-border bg-card">
+      <div v-show="ui.view === 'editor'" class="flex shrink-0 flex-col border-r border-border bg-card" :style="{ width: `${TOOL_RAIL}px` }">
         <ToolRail class="min-h-0 flex-1" />
       </div>
 
@@ -18,13 +18,8 @@
         Kept mounted under the book view, which takes the whole width for its
         charts and its strip of pages: the editor is to be found as it was.
       -->
-      <SplitterGroup v-show="ui.view !== 'book'" direction="horizontal" class="min-w-0 flex-1">
-        <SplitterPanel
-          :order="1"
-          :default-size="20"
-          :min-size="10"
-          class="flex min-w-0 flex-col border-r border-border bg-card"
-        >
+      <div v-show="ui.view !== 'book'" class="flex min-w-0 flex-1">
+        <DockColumn id="left" edge="start" :default-width="460" class="border-r border-border bg-card">
           <!--
             The sidebar and the library tree stay mounted rather than swapping:
             the tree holds a walk of the disk that is not worth doing again for
@@ -45,11 +40,9 @@
           <LibrarySidebar v-show="ui.view === 'library'" @dragover="drop.onDragOver" @drop="drop.onDrop" />
           <FontLibrarySidebar v-if="ui.view === 'fonts'" />
           <ExportPanel v-if="ui.view === 'export'" />
-        </SplitterPanel>
+        </DockColumn>
 
-        <ResizeHandle />
-
-        <SplitterPanel :order="2" :default-size="80" :min-size="40" class="flex min-w-0 flex-col">
+        <div data-dock-center class="flex flex-1 flex-col" :style="{ minWidth: mainMin }">
           <!--
             The workbench stays mounted while another view is up: the canvas
             holds a view transform worth coming back to, and a font picker
@@ -63,38 +56,31 @@
             </div>
             <ActionSearchProbe v-if="project.isOpen" />
             <div v-if="ui.view === 'library'" class="absolute inset-0" @dragover="drop.onDragOver" @drop="drop.onDrop">
-              <SplitterGroup direction="horizontal" class="h-full">
-                <SplitterPanel :order="1" :default-size="70" :min-size="40" class="flex min-w-0 flex-col">
+              <div class="flex h-full">
+                <div data-dock-center class="flex flex-1 flex-col" :style="{ minWidth: floorWidth(CENTER_MIN) }">
                   <LibraryShelf />
-                </SplitterPanel>
-                <ResizeHandle />
-                <SplitterPanel :order="2" :default-size="30" :min-size="15" class="flex min-w-0 flex-col">
+                </div>
+                <DockColumn id="library.info" edge="end" :default-width="520" class="border-l border-border">
                   <LibraryInfo />
-                </SplitterPanel>
-              </SplitterGroup>
+                </DockColumn>
+              </div>
             </div>
             <div v-if="ui.view === 'fonts'" class="absolute inset-0">
               <FontLibraryList />
             </div>
             <div v-if="ui.view === 'export'" class="absolute inset-0">
-              <SplitterGroup
-                direction="horizontal"
-                class="h-full"
-                auto-save-id="export:columns:v1"
-                :storage="preferences.panelStorage"
-              >
-                <SplitterPanel :order="1" :default-size="70" :min-size="40" class="flex min-w-0 flex-col">
+              <div class="flex h-full">
+                <div data-dock-center class="flex flex-1 flex-col" :style="{ minWidth: floorWidth(CENTER_MIN) }">
                   <ProjectManagerMode />
-                </SplitterPanel>
-                <ResizeHandle />
-                <SplitterPanel :order="2" :default-size="30" :min-size="15" class="flex min-w-0 flex-col">
+                </div>
+                <DockColumn id="export.preview" edge="end" :default-width="520" class="border-l border-border">
                   <ExportPreview />
-                </SplitterPanel>
-              </SplitterGroup>
+                </DockColumn>
+              </div>
             </div>
           </div>
-        </SplitterPanel>
-      </SplitterGroup>
+        </div>
+      </div>
       <div v-if="ui.view === 'book'" class="min-w-0 flex-1">
         <TopologyMode />
       </div>
@@ -108,9 +94,10 @@
 </template>
 
 <script setup lang="ts">
-import { watch } from 'vue'
+import { computed, watch } from 'vue'
 import { useEventListener } from '@vueuse/core'
-import { SplitterGroup, SplitterPanel } from 'reka-ui'
+import DockColumn from '@/components/dock/DockColumn.vue'
+import { CENTER_MIN, LAYOUT_MIN, TOOL_RAIL, centerMinWith, floorWidth } from '@/components/dock/dock'
 import ActionSearchProbe from '@/components/ActionSearchProbe.vue'
 import EffectsPanel from '@/components/EffectsPanel.vue'
 import ExportPanel from '@/components/ExportPanel.vue'
@@ -123,7 +110,6 @@ import FontLibrarySidebar from '@/components/fontLibrary/FontLibrarySidebar.vue'
 import LibraryInfo from '@/components/library/LibraryInfo.vue'
 import LibraryShelf from '@/components/library/LibraryShelf.vue'
 import LibrarySidebar from '@/components/library/LibrarySidebar.vue'
-import ResizeHandle from '@/components/ResizeHandle.vue'
 import NewProjectDialog from '@/components/pageManager/NewProjectDialog.vue'
 import PageManager from '@/components/pageManager/PageManager.vue'
 import SettingsPopup from '@/components/SettingsPopup.vue'
@@ -160,6 +146,14 @@ const removal = useRemoveStrokes()
 const preferences = usePreferencesStore()
 const exportSelection = useExportStore()
 const ui = useUiStore()
+const mainMin = computed(() =>
+  ui.view === 'editor' ? centerMinWith(2) : ui.view === 'library' || ui.view === 'export' ? centerMinWith(1) : floorWidth(CENTER_MIN),
+)
+watch(
+  () => preferences.prefs.uiZoomLevel,
+  (level) => window.api.windowSetMinWidth(LAYOUT_MIN * 1.2 ** level),
+  { immediate: true },
+)
 const drop = useNewProjectDrop()
 const fontPicker = useFontPicker()
 const column = useLeftColumn()

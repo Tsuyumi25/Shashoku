@@ -9,7 +9,7 @@
       <ToolBoard />
     </SplitterPanel>
 
-    <ResizeHandle vertical />
+    <ResizeHandle />
 
     <SplitterPanel :order="2" :default-size="82" :min-size="20" class="flex min-h-0 flex-col">
       <div class="flex h-7 shrink-0 items-center border-b border-border pl-2 pr-1 text-xs select-none">

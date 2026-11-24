@@ -214,6 +214,8 @@ export interface Preferences {
    * owns both the keys and the serialized values; we only provide storage.
    */
   panelLayout: Record<string, string>;
+  /** Each dock column's width in CSS pixels, by column id; one missing here opens at its default. */
+  columnWidths: Record<string, number>;
   /**
    * Which panel that column was left on. Kept here rather than with the
    * project because it is a property of how someone works, not of the chapter:
@@ -287,6 +289,7 @@ export function defaultPreferences(): Preferences {
     recentProjects: [],
     favorites: [],
     panelLayout: {},
+    columnWidths: {},
     // The reading, because a page is framed and typed before it is stacked.
     sidePanel: "labels",
     effectsPanel: null,

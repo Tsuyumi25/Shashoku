@@ -94,6 +94,10 @@ export const usePreferencesStore = defineStore('preferences', () => {
     },
   }
 
+  function setColumnWidth(id: string, width: number) {
+    prefs.columnWidths[id] = Math.round(width)
+  }
+
   const favorites = computed(() => new Set(prefs.fontFavorites))
 
   function isFavorite(family: string): boolean {
@@ -288,6 +292,7 @@ export const usePreferencesStore = defineStore('preferences', () => {
     setUiZoomLevel,
     flush,
     panelStorage,
+    setColumnWidth,
     favorites,
     isFavorite,
     toggleFavorite,

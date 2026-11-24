@@ -36,6 +36,7 @@ export const CHANNELS = {
   ocrProgress: "ocr:progress",
   inpaintErase: "inpaint:erase",
   windowSetOverlay: "window:set-overlay",
+  windowSetMinWidth: "window:set-min-width",
   windowWillClose: "window:will-close",
   windowCloseReady: "window:close-ready",
   windowCloseBusy: "window:close-busy",
@@ -165,6 +166,8 @@ export interface ShashokuApi {
    * outside the DOM, so the theme cannot reach them through CSS.
    */
   windowSetOverlay(color: string, symbolColor: string): void;
+  /** The narrowest the window may be dragged, in the screen's own pixels. */
+  windowSetMinWidth(width: number): void;
   /**
    * The window is going away and is holding itself open for the answer.
    * Whatever still has to reach disk goes now, then windowCloseReady.

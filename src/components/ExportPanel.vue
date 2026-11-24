@@ -65,7 +65,7 @@
       </div>
     </SplitterPanel>
 
-    <ResizeHandle vertical />
+    <ResizeHandle />
 
     <SplitterPanel :order="2" :default-size="60" :min-size="25" class="flex min-h-0 flex-col">
       <div class="flex h-7 shrink-0 items-center border-b border-border px-2 select-none">

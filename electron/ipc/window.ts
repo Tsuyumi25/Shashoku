@@ -12,4 +12,9 @@ export function registerWindowHandlers(): void {
       height: OVERLAY_HEIGHT,
     });
   });
+  ipcMain.on(CHANNELS.windowSetMinWidth, (e, width: unknown) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    if (!win || typeof width !== "number" || !Number.isFinite(width) || width <= 0) return;
+    win.setMinimumSize(Math.ceil(width), win.getMinimumSize()[1]);
+  });
 }

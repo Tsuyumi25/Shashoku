@@ -274,3 +274,16 @@ describe("the floating effects panel", () => {
     expect(parsePreferences(JSON.stringify({ effectsPanel: { open: true, x: "left", y: 0 } })).effectsPanel).toBeNull();
   });
 });
+
+describe("the dock columns' widths", () => {
+  it("come back as dragged", () => {
+    const prefs = defaultPreferences();
+    prefs.columnWidths = { left: 460, "translate.list": 312 };
+    expect(parsePreferences(serializePreferences(prefs)).columnWidths).toEqual({ left: 460, "translate.list": 312 });
+  });
+
+  it("drop a width that could not lay a column out, keeping the rest", () => {
+    const raw = JSON.stringify({ columnWidths: { left: 300, a: -5, b: 0, c: "wide", d: null } });
+    expect(parsePreferences(raw).columnWidths).toEqual({ left: 300 });
+  });
+});
