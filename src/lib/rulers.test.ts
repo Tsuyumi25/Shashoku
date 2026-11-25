@@ -60,6 +60,15 @@ describe('snapping a box onto lines', () => {
     const other = linesOfBox({ x: 0, y: 200, w: 50, h: 100 })
     expect(snapBox({ x: 300, y: 203, w: 20, h: 20 }, other, 8)).toMatchObject({ dy: -3, y: 200 })
   })
+
+  it('holds a middle-only target with the middle and never with an edge', () => {
+    const none = { x: [], y: [] }
+    const centre = { x: [200], y: [100] }
+    // The left edge at 198 is 2 off the centre line, but only the middle (218) may take it — out of reach.
+    expect(snapBox({ x: 198, y: 0, w: 40, h: 10 }, none, 8, centre).x).toBeNull()
+    // The middle at 203 is 3 off it.
+    expect(snapBox({ x: 183, y: 95, w: 40, h: 10 }, none, 8, centre)).toEqual({ dx: -3, dy: 0, x: 200, y: 100 })
+  })
 })
 
 describe('the smart guide a held box shows', () => {

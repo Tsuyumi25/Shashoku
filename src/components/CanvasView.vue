@@ -311,6 +311,16 @@
       </div>
 
       <!--
+        The reading boxes a snapping drag comes near or holds to, with their
+        middles drawn: outside the stage above so they stay while everything else
+        on the stage fades for the drag, and shown whether the boxes are switched
+        on or not, being what the drag can take hold of.
+      -->
+      <div v-if="shownReadingBoxes.length" :style="stageStyle" class="pointer-events-none">
+        <OcrBoxes :boxes="shownReadingBoxes" middles />
+      </div>
+
+      <!--
         The brush, drawn in screen coordinates over everything else. Rotating
         the view cannot skew it, because a circle at the pointer has no
         orientation to lose.
@@ -863,27 +873,50 @@ const bareMove = computed(() => (holding.value || layerDrag.value !== null) && !
 /** The smart guides a drag shows while it holds to another object or to the page; a guide shows itself. */
 const snapShown = ref<Segment[]>([])
 
+type ReadingBox = { hash: string; x: number; y: number; w: number; h: number }
+
+/** How near a dragged box has to come to a reading box for the box to show, in screen pixels. */
+const READING_NEAR_PX = 24
+
+/**
+ * The original's reading boxes shown while a drag snaps, in page pixels: the
+ * ones the dragged box comes near and the ones it holds to, whether the boxes
+ * are switched on or not.
+ */
+const shownReadings = ref<ReadingBox[]>([])
+
+const shownReadingBoxes = computed(() =>
+  shownReadings.value.map((c) => {
+    const offset = explode.offsetOf(explode.regionAtPage({ x: c.x + c.w / 2, y: c.y + c.h / 2 }))
+    return { ...c, x: c.x + offset.x, y: c.y + offset.y }
+  }),
+)
+
 function endSnaps() {
   dragBoxes = null
   snapShown.value = []
+  shownReadings.value = []
 }
 
 /**
  * How much further a box carried by a drag has to go to sit on a guide, on
  * another text object's ink lines or on the page's edges and middle: its own
- * edges and middle onto the nearest line in reach on each axis. Ctrl held
- * turns snapping the other way for the drag — on when it is off, which is how
- * it ships, and off when it is on — and with it off the object goes wherever
- * it is put and no smart guide shows.
+ * edges and middle onto the nearest line in reach on each axis. The original's
+ * reading boxes offer their middle alone, and only to the box's middle. Ctrl
+ * held turns snapping the other way for the drag — on when it is off, which is
+ * how it ships, and off when it is on — and with it off the object goes
+ * wherever it is put and no smart guide shows.
  */
 function snapPull(box: { x: number; y: number; w: number; h: number } | null, ids: readonly string[]): { dx: number; dy: number } {
   const page = editor.currentPageId
   if (box === null || page === null || ctrlDown.value === preferences.prefs.snapping) {
     snapShown.value = []
+    shownReadings.value = []
     return { dx: 0, dy: 0 }
   }
   const guides = linesOfGuides(project.guidesOf(page))
   const others = otherInkFor(ids)
+  const readings = readingBoxesOf(page)
   const sheet = linesOfBox({ x: 0, y: 0, ...pageSize.value })
   const x = [...guides.x, ...sheet.x]
   const y = [...guides.y, ...sheet.y]
@@ -892,15 +925,46 @@ function snapPull(box: { x: number; y: number; w: number; h: number } | null, id
     x.push(...own.x)
     y.push(...own.y)
   }
-  const pull = snapBox(box, { x, y }, SNAP_PX / view.scale)
+  const middles = { x: readings.map((r) => r.x + r.w / 2), y: readings.map((r) => r.y + r.h / 2) }
+  const pull = snapBox(box, { x, y }, SNAP_PX / view.scale, middles)
   const held = {
     x: pull.x !== null && !guides.x.includes(pull.x) ? pull.x : null,
     y: pull.y !== null && !guides.y.includes(pull.y) ? pull.y : null,
   }
-  snapShown.value = preferences.prefs.smartGuides
-    ? smartSegments({ ...box, x: box.x + pull.dx, y: box.y + pull.dy }, held, others, pageSize.value)
-    : []
+  const moved = { ...box, x: box.x + pull.dx, y: box.y + pull.dy }
+  snapShown.value = preferences.prefs.smartGuides ? smartSegments(moved, held, [...others, ...readings], pageSize.value) : []
+  const near = readings.filter((r) => boxesNear(moved, r, READING_NEAR_PX / view.scale))
+  shownReadings.value = [...near, ...readingsHeld(moved, held, readings).filter((r) => !near.includes(r))]
   return pull
+}
+
+/** The original's reading boxes on a page, in page pixels; one per box however many read it. */
+function readingBoxesOf(page: string): ReadingBox[] {
+  const seen = new Set<string>()
+  return project.readingsOfPage(page).flatMap((c) => {
+    const at = `${c.x},${c.y},${c.w},${c.h}`
+    if (seen.has(at)) return []
+    seen.add(at)
+    return [{ hash: c.hash, x: c.x, y: c.y, w: c.w, h: c.h }]
+  })
+}
+
+function boxesNear(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }, reach: number): boolean {
+  return a.x <= b.x + b.w + reach && b.x <= a.x + a.w + reach && a.y <= b.y + b.h + reach && b.y <= a.y + a.h + reach
+}
+
+/** On each axis that holds a reading box's middle, the nearest box with that middle to where the dragged box stands. */
+function readingsHeld(moved: { x: number; y: number; w: number; h: number }, held: { x: number | null; y: number | null }, readings: readonly ReadingBox[]): ReadingBox[] {
+  const same = (a: number, b: number) => Math.abs(a - b) < 1e-6
+  const middle = { x: moved.x + moved.w / 2, y: moved.y + moved.h / 2 }
+  const nearest = (boxes: readonly ReadingBox[]) =>
+    boxes.reduce<ReadingBox | null>((best, b) => {
+      const d = Math.hypot(b.x + b.w / 2 - middle.x, b.y + b.h / 2 - middle.y)
+      return best === null || d < Math.hypot(best.x + best.w / 2 - middle.x, best.y + best.h / 2 - middle.y) ? b : best
+    }, null)
+  const across = held.x === null ? null : nearest(readings.filter((r) => same(r.x + r.w / 2, held.x!)))
+  const down = held.y === null ? null : nearest(readings.filter((r) => same(r.y + r.h / 2, held.y!)))
+  return [across, down].filter((r, i, all): r is ReadingBox => r !== null && all.indexOf(r) === i)
 }
 
 /** A text object's next stand, pulled onto the guides and the other text with the rest of its set. */

@@ -78,33 +78,35 @@ export function linesOfBox(box: { x: number; y: number; w: number; h: number }):
 
 /**
  * How far a box has to move for one of its three lines on each axis to lie on
- * one of `targets`, taking the nearest within `reach` on each axis on its own,
- * and which target it took — zero and null on an axis with none in reach.
+ * one of `targets`, or its middle on one of `middles`, taking the nearest
+ * within `reach` on each axis on its own, and which target it took — zero and
+ * null on an axis with none in reach.
  */
 export function snapBox(
   box: { x: number; y: number; w: number; h: number },
   targets: SnapLines,
   reach: number,
+  middles: SnapLines = { x: [], y: [] },
 ): { dx: number; dy: number; x: number | null; y: number | null } {
-  const along = (lines: readonly number[], candidates: readonly number[]) => {
+  const along = (lines: readonly number[], candidates: readonly number[], middle: number, centres: readonly number[]) => {
     let move = 0
     let gap = reach
     let onto: number | null = null
-    for (const target of candidates) {
-      for (const line of lines) {
-        const d = Math.abs(target - line)
-        if (d <= gap && (onto === null || d < gap)) {
-          move = target - line
-          gap = d
-          onto = target
-        }
+    const consider = (target: number, line: number) => {
+      const d = Math.abs(target - line)
+      if (d <= gap && (onto === null || d < gap)) {
+        move = target - line
+        gap = d
+        onto = target
       }
     }
+    for (const target of candidates) for (const line of lines) consider(target, line)
+    for (const target of centres) consider(target, middle)
     return { move, onto }
   }
   const own = linesOfBox(box)
-  const across = along(own.x, targets.x)
-  const down = along(own.y, targets.y)
+  const across = along(own.x, targets.x, own.x[1]!, middles.x)
+  const down = along(own.y, targets.y, own.y[1]!, middles.y)
   return { dx: across.move, dy: down.move, x: across.onto, y: down.onto }
 }
 
