@@ -130,6 +130,12 @@ export interface EngineBitmap {
    * index — which is also what makes them line up with uncoveredClusters().
    */
   clusters: EngineClusterRect[];
+  /**
+   * The fill's own share of every pixel, laid out like `rgba`, when the call
+   * passed `withFill`. The whole bitmap less this one, in premultiplied terms,
+   * is the strokes alone.
+   */
+  fill?: Uint8Array | null;
 }
 
 /** One face of one font file, as found on disk. */
@@ -296,9 +302,8 @@ export interface ShashokuEngineApi {
    * sit, centre to centre, as a multiple of the largest size in the line —
    * Photoshop's leading. Absent is 1.2.
    *
-   * `fillOnly` paints only the fill's share of each pixel, the strokes still
-   * measured as though it were there. The whole bitmap less this one, in
-   * premultiplied terms, is the strokes alone.
+   * `withFill` also hands back the fill's own share of each pixel as `fill`,
+   * from the same pass, the strokes still measured as though it were there.
    */
   renderText(
     font: EngineFontSource,
@@ -316,7 +321,7 @@ export interface ShashokuEngineApi {
     scaleX?: number,
     scaleY?: number,
     leading?: number,
-    fillOnly?: boolean,
+    withFill?: boolean,
   ): EngineBitmap;
   renderVertical(
     font: EngineFontSource,
@@ -334,7 +339,7 @@ export interface ShashokuEngineApi {
     scaleX?: number,
     scaleY?: number,
     leading?: number,
-    fillOnly?: boolean,
+    withFill?: boolean,
   ): EngineBitmap;
   /**
    * The render call stopped where painting would start. Takes only the
@@ -402,7 +407,7 @@ export interface ShashokuEngineApi {
     phaseY?: number,
     align?: TextAlign,
     weightPx?: number,
-    fillOnly?: boolean,
+    withFill?: boolean,
   ): EngineBitmap;
   measureNotdef(
     text: string,

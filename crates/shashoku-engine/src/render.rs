@@ -22,6 +22,9 @@ pub struct TextBitmap {
     /// Where each cluster of the input string landed, for callers that need to
     /// point at individual characters after the fact.
     pub clusters: Vec<ClusterRect>,
+    /// The fill's own share of every pixel, laid out like `rgba`, when the call
+    /// asked for it with `Part::WithFill`.
+    pub fill: Option<Vec<u8>>,
 }
 
 /// What a render call reports about the bitmap, without the bitmap. Everything
@@ -1110,21 +1113,22 @@ impl Bands {
     }
 }
 
-/// How much of a label a paint lays down. Each pixel is the strokes' share plus
-/// the fill's, so the fill alone is what a caller subtracts from the whole to
-/// have the strokes, still measured as though the fill were there.
+/// What a paint hands back. Each pixel is the strokes' share plus the fill's,
+/// so the fill alone is what a caller subtracts from the whole to have the
+/// strokes, still measured as though the fill were there. Both come out of the
+/// one pass, which is where the two shares are already apart.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Part {
     #[default]
     Whole,
-    Fill,
+    WithFill,
 }
 
 impl Part {
-    fn keep(self, coats: Ink, fill: Ink) -> Ink {
+    fn fill_buffer(self, count: usize) -> Option<Vec<u8>> {
         match self {
-            Part::Whole => coats + fill,
-            Part::Fill => fill,
+            Part::Whole => None,
+            Part::WithFill => Some(vec![0u8; count * 4]),
         }
     }
 }
@@ -1457,7 +1461,11 @@ fn paint_run(
 
     let Some(path) = run.path.take() else {
         // No glyphs drew anything — return a transparent bitmap.
-        return Ok(bitmap_of(vec![0u8; count * 4], run));
+        return Ok(bitmap_of(
+            vec![0u8; count * 4],
+            part.fill_buffer(count),
+            run,
+        ));
     };
 
     let coverage = coverage_of(&path, run.width, run.height)?;
@@ -1498,20 +1506,26 @@ fn paint_run(
 
     let fill = Ink::of(fill);
     let mut rgba = vec![0u8; count * 4];
+    let mut fill_rgba = part.fill_buffer(count);
     for (i, out) in rgba.chunks_exact_mut(4).enumerate() {
         let (coats, shown) = weigh(&pieces, |at| levels.at(at, i));
-        part.keep(coats, fill * shown).write(out);
+        let ink = fill * shown;
+        (coats + ink).write(out);
+        if let Some(own) = &mut fill_rgba {
+            ink.write(&mut own[i * 4..i * 4 + 4]);
+        }
     }
-    Ok(bitmap_of(rgba, run))
+    Ok(bitmap_of(rgba, fill_rgba, run))
 }
 
-fn bitmap_of(rgba: Vec<u8>, run: BuiltRun) -> TextBitmap {
+fn bitmap_of(rgba: Vec<u8>, fill: Option<Vec<u8>>, run: BuiltRun) -> TextBitmap {
     TextBitmap {
         width: run.width,
         height: run.height,
         rgba,
         baseline: run.baseline,
         clusters: run.clusters,
+        fill,
     }
 }
 
@@ -1546,7 +1560,11 @@ fn paint_groups(
     let count = w as usize * h as usize;
 
     let Some(path) = run.path.take() else {
-        return Ok(bitmap_of(vec![0u8; count * 4], run));
+        return Ok(bitmap_of(
+            vec![0u8; count * 4],
+            part.fill_buffer(count),
+            run,
+        ));
     };
 
     let coverage = coverage_of(&path, w, h)?;
@@ -1587,6 +1605,7 @@ fn paint_groups(
         .collect::<Result<Vec<_>, String>>()?;
 
     let mut rgba = vec![0u8; count * 4];
+    let mut fill_rgba = part.fill_buffer(count);
     for (i, out) in rgba.chunks_exact_mut(4).enumerate() {
         // The groups over one another, each bounded by its own coverage. They
         // share no glyph, so the order only decides the overlap two outlines
@@ -1617,9 +1636,12 @@ fn paint_groups(
         } else {
             coated * ((1.0 - shape) / (1.0 - shown))
         };
-        part.keep(coats, ink).write(out);
+        (coats + ink).write(out);
+        if let Some(own) = &mut fill_rgba {
+            ink.write(&mut own[i * 4..i * 4 + 4]);
+        }
     }
-    Ok(bitmap_of(rgba, run))
+    Ok(bitmap_of(rgba, fill_rgba, run))
 }
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -2635,16 +2657,18 @@ mod stroke_tests {
             color: Rgba(255, 255, 255, 255),
             position,
         };
-        let alpha = |strokes: &[StrokeSpec], part| -> Vec<u8> {
-            let bmp = paint_run(disc_run(30.5), fill, strokes, 0.0, part).unwrap();
-            bmp.rgba.chunks_exact(4).map(|px| px[3]).collect()
+        let paint = |strokes: &[StrokeSpec], part| {
+            paint_run(disc_run(30.5), fill, strokes, 0.0, part).unwrap()
         };
-        let bare = alpha(&[], Part::Whole);
+        let alpha = |rgba: &[u8]| -> Vec<u8> { rgba.chunks_exact(4).map(|px| px[3]).collect() };
+        let bare = alpha(&paint(&[], Part::Whole).rgba);
+        let own_fill =
+            |strokes: &[StrokeSpec]| alpha(paint(strokes, Part::WithFill).fill.as_deref().unwrap());
 
-        assert_eq!(alpha(&[], Part::Fill), bare);
-        assert_eq!(alpha(&[stroke(StrokePosition::Outside)], Part::Fill), bare);
+        assert_eq!(own_fill(&[]), bare);
+        assert_eq!(own_fill(&[stroke(StrokePosition::Outside)]), bare);
 
-        let under_inside = alpha(&[stroke(StrokePosition::Inside)], Part::Fill);
+        let under_inside = own_fill(&[stroke(StrokePosition::Inside)]);
         let covered: u32 = bare.iter().map(|&a| a as u32).sum();
         let left: u32 = under_inside.iter().map(|&a| a as u32).sum();
         assert!(
@@ -2652,6 +2676,20 @@ mod stroke_tests {
             "an inside stroke left the whole fill: {left} of {covered}"
         );
         assert!(under_inside.iter().zip(&bare).all(|(l, b)| l <= b));
+    }
+
+    #[test]
+    fn asking_for_the_fill_leaves_the_whole_as_it_was() {
+        let strokes = [StrokeSpec {
+            width: 4.0,
+            color: Rgba(255, 255, 255, 255),
+            position: StrokePosition::Outside,
+        }];
+        let fill = Rgba(90, 90, 90, 255);
+        let whole = paint_run(disc_run(30.5), fill, &strokes, 0.0, Part::Whole).unwrap();
+        let both = paint_run(disc_run(30.5), fill, &strokes, 0.0, Part::WithFill).unwrap();
+        assert!(whole.fill.is_none());
+        assert!(both.rgba == whole.rgba);
     }
 
     #[test]

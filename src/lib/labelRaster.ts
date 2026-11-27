@@ -156,7 +156,7 @@ function rasterFor(
   effects: readonly LayerEffect[],
   phase: Point = NO_PHASE,
   rotation = 0,
-  fillOnly = false,
+  withFill = false,
 ): LabelRaster {
   if (painted.plain.length === 0) return NOTHING
 
@@ -166,7 +166,7 @@ function rasterFor(
   // would say the wrong one.
   if (!entry && !catalogLoaded.value) return NOTHING
 
-  const req = { ...requestFor(painted, style, effects, phase, rotation), fillOnly }
+  const req = { ...requestFor(painted, style, effects, phase, rotation), withFill }
 
   if (entry) {
     try {
@@ -365,11 +365,11 @@ export function drawnLabel(
   const spun = spin === 0 ? upright : measured(painted, style, effects, spin)
   const blit = spun ? { w: spun.width, h: spun.height } : box
   const { center, phase } = placeLabel(middle, blit, spin)
-  const raster = rasterFor(painted, style, effects, phase, spin)
-  const fill = toneEffect && raster.sample ? rasterFor(painted, style, effects, phase, spin, true).sample : null
+  const raster = rasterFor(painted, style, effects, phase, spin, toneEffect !== null)
+  const fill = raster.sample?.fill ?? null
   const fromMiddle = frameCenter({ x: 0, y: 0 }, box, layoutOrigin(style), turn, flip)
   const fromOrigin = { x: fromMiddle.x - phase.x, y: fromMiddle.y - phase.y }
-  const tone = toneEffect && fill ? { effect: toneEffect, fill: fill.image, fromOrigin, spin } : null
+  const tone = toneEffect && fill ? { effect: toneEffect, fill, fromOrigin, spin } : null
   return { ...raster, box, center, mirror, plain: painted.plain, glow, tone }
 }
 

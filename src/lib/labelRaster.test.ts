@@ -67,6 +67,10 @@ function renderText(
   align?: TextAlign,
   _weightPx?: number,
   spans?: EngineSpan[],
+  _scaleX?: number,
+  _scaleY?: number,
+  _leading?: number,
+  withFill?: boolean,
 ): EngineBitmap {
   calls.push({ text, rotation, phaseX, phaseY, align, spans, postscriptName: font.postscriptName })
   const size = turnedBitmap(BITMAP, rotation)
@@ -75,6 +79,7 @@ function renderText(
     baseline: 0,
     rgba: new Uint8Array(size.width * size.height * 4),
     clusters: [],
+    fill: withFill ? new Uint8Array(size.width * size.height * 4) : null,
   }
 }
 
@@ -309,6 +314,14 @@ describe('drawnLabel', () => {
     expect(toneAt(101.25)).toEqual(here)
     // 80.0 is phase 0, where the letters sit a different fraction into the bitmap and the dots go with them.
     expect(toneAt(100.5)).not.toEqual(here)
+  })
+
+  it('draws a screentoned label in one pass, the fill beside the whole', () => {
+    const tone: LayerEffect[] = [{ kind: 'tone', spacing: 5.5, angle: 45, density: 50 }]
+    const before = calls.length
+    const drawn = drawnLabel(uniqueText(), styleWith(), tone, { x: 100, y: 60 })
+    expect(calls.length - before).toBe(1)
+    expect(drawn.tone?.fill).toBeDefined()
   })
 
   it('hands the phase to the engine in page pixels, unconverted', () => {

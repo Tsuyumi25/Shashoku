@@ -96,7 +96,7 @@ const engineApi: ShashokuEngineApi = {
     scaleX,
     scaleY,
     leading,
-    fillOnly,
+    withFill,
   ) =>
     engine.renderText(
       font,
@@ -114,7 +114,7 @@ const engineApi: ShashokuEngineApi = {
       scaleX,
       scaleY,
       leading,
-      fillOnly,
+      withFill,
     ),
   renderVertical: (
     font,
@@ -132,7 +132,7 @@ const engineApi: ShashokuEngineApi = {
     scaleX,
     scaleY,
     leading,
-    fillOnly,
+    withFill,
   ) =>
     engine.renderVertical(
       font,
@@ -150,7 +150,7 @@ const engineApi: ShashokuEngineApi = {
       scaleX,
       scaleY,
       leading,
-      fillOnly,
+      withFill,
     ),
   renderNotdef: (
     text,
@@ -164,7 +164,7 @@ const engineApi: ShashokuEngineApi = {
     phaseY,
     align,
     weightPx,
-    fillOnly,
+    withFill,
   ) =>
     engine.renderNotdef(
       text,
@@ -178,7 +178,7 @@ const engineApi: ShashokuEngineApi = {
       phaseY,
       align,
       weightPx,
-      fillOnly,
+      withFill,
     ),
   measureText: (
     font,

@@ -8,7 +8,7 @@ function label(mirror: DrawnLabel['mirror']): DrawnLabel {
   const data = new Uint8ClampedArray(w * h * 4)
   for (const y of [1, 2]) for (const x of [6, 7]) data[(y * w + x) * 4 + 3] = 255
   return {
-    sample: { image: { data, width: w, height: h } as ImageData, marks: [], clusters: [], padding: 0 },
+    sample: { image: { data, width: w, height: h } as ImageData, marks: [], clusters: [], padding: 0, fill: null },
     missingFamily: null,
     box: { w, h },
     center: { x: 100, y: 50 },

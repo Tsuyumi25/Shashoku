@@ -29,7 +29,7 @@ function label(
   for (let py = 0; py < h; py++)
     for (let px = 0; px < w; px++) data.set(at(px, py), (py * w + px) * 4)
   return {
-    sample: { image: new StubImageData(data, w, h) as unknown as ImageData, marks: [], clusters: [], padding: 0 },
+    sample: { image: new StubImageData(data, w, h) as unknown as ImageData, marks: [], clusters: [], padding: 0, fill: null },
     missingFamily: null,
     box: { w, h },
     center: { x: x + w / 2, y: y + h / 2 },

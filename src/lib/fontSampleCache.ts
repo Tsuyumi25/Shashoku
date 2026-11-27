@@ -59,8 +59,8 @@ export interface SampleRequest {
   scaleY?: number
   /** Line pitch as a multiple of the size; moves lines, so part of both identities too. */
   leading?: number
-  /** Only the fill's share, the strokes measured as if it were there; a different picture, so keyed. */
-  fillOnly?: boolean
+  /** Also hand back the fill's own share, from the same pass; a sample with more in it, so keyed. */
+  withFill?: boolean
 }
 
 export interface Sample {
@@ -79,6 +79,11 @@ export interface Sample {
   clusters: EngineClusterRect[]
   /** Blank margin the bitmap was drawn with, in bitmap pixels. */
   padding: number
+  /**
+   * The same bitmap with only the fill's share of each pixel, the strokes
+   * measured as if it were there, when the request asked `withFill`.
+   */
+  fill: ImageData | null
 }
 
 /** Roughly 17KB per bitmap at the default sample size. */
@@ -195,7 +200,7 @@ function keyOf(req: SampleRequest): string {
     req.weightPx ?? 0,
     `${req.scaleX ?? 1},${req.scaleY ?? 1},${req.leading ?? 1.2}`,
     spansKey(req.spans, true),
-    req.fillOnly ? 'fill' : 'whole',
+    req.withFill ? 'with-fill' : 'whole',
     req.text,
   ].join('|')
 }
@@ -239,7 +244,7 @@ function rasterize(req: SampleRequest): Sample {
       req.phaseY,
       req.align,
       req.weightPx,
-      req.fillOnly,
+      req.withFill,
     )
     // No marks: coverage is a question about a face, and there is no face.
     return {
@@ -247,6 +252,7 @@ function rasterize(req: SampleRequest): Sample {
       marks: [],
       clusters: grid.clusters,
       padding,
+      fill: grid.fill ? new ImageData(new Uint8ClampedArray(grid.fill), grid.width, grid.height) : null,
     }
   }
 
@@ -270,7 +276,7 @@ function rasterize(req: SampleRequest): Sample {
         req.scaleX,
         req.scaleY,
         req.leading,
-        req.fillOnly,
+        req.withFill,
       )
     : window.engine.renderText(
         drawWith,
@@ -288,7 +294,7 @@ function rasterize(req: SampleRequest): Sample {
         req.scaleX,
         req.scaleY,
         req.leading,
-        req.fillOnly,
+        req.withFill,
       )
 
   const missing = new Set(uncovered)
@@ -297,6 +303,7 @@ function rasterize(req: SampleRequest): Sample {
     marks: bmp.clusters.filter((rect) => missing.has(rect.cluster)),
     clusters: bmp.clusters,
     padding,
+    fill: bmp.fill ? new ImageData(new Uint8ClampedArray(bmp.fill), bmp.width, bmp.height) : null,
   }
 }
 
@@ -337,12 +344,13 @@ export function sampleFor(req: SampleRequest): Sample {
   }
   const made = rasterize(req)
   cache.set(key, made)
-  cachedBytes += made.image.data.byteLength
+  cachedBytes += made.image.data.byteLength + (made.fill?.data.byteLength ?? 0)
   // The newest stays even when it alone is over budget: it is what was asked for.
   while (cache.size > 1 && (cache.size > CACHE_LIMIT || cachedBytes > CACHE_BYTE_LIMIT)) {
     const oldest = cache.keys().next().value
     if (oldest === undefined) break
-    cachedBytes -= cache.get(oldest)?.image.data.byteLength ?? 0
+    const leaving = cache.get(oldest)
+    cachedBytes -= (leaving?.image.data.byteLength ?? 0) + (leaving?.fill?.data.byteLength ?? 0)
     cache.delete(oldest)
   }
   return made
