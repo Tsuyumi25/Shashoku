@@ -22,11 +22,10 @@ export function pageGrid(x: number, y: number): SheetGrid {
 }
 
 /**
- * A label's bitmap where it lands: centred on `center`, turned by `spin` by
- * the engine and then mirrored in the page's axes as `mirror` says.
+ * A label's bitmap where it lands: turned by `spin` by the engine and then
+ * mirrored in the page's axes as `mirror` says.
  */
 export interface PlacedLabel {
-  center: { x: number; y: number }
   mirror: { x: 1 | -1; y: 1 | -1 }
   spin: number
   width: number
@@ -35,18 +34,19 @@ export interface PlacedLabel {
 
 /**
  * The sheet stuck to a text object: each pixel's centre taken back through the
- * mirror and the turn into the object's own frame, measured from `origin` —
- * the point the object is stored at, which typing and resizing leave alone. So
- * moving, turning and flipping the object carry its dots along.
+ * mirror and the turn into the object's own frame, measured from the point the
+ * object is stored at, which typing and resizing leave alone. `fromOrigin` is
+ * where the bitmap's centre sits from that point. So moving, turning and
+ * flipping the object carry its dots along.
  *
  * The engine turns by R(spin) = [[cos, −sin], [sin, cos]] in the page's y-down
  * axes and the mirror comes after; undone, a page offset q from the centre is
  * R(−spin)·S·q in the frame.
  */
-export function labelToneGrid(label: PlacedLabel, origin: { x: number; y: number }): SheetGrid {
-  const { center, mirror, spin, width, height } = label
-  const a = mirror.x * (center.x - origin.x) + 0.5 - width / 2
-  const b = mirror.y * (center.y - origin.y) + 0.5 - height / 2
+export function labelToneGrid(label: PlacedLabel, fromOrigin: { x: number; y: number }): SheetGrid {
+  const { mirror, spin, width, height } = label
+  const a = mirror.x * fromOrigin.x + 0.5 - width / 2
+  const b = mirror.y * fromOrigin.y + 0.5 - height / 2
   const cos = Math.cos(spin)
   const sin = Math.sin(spin)
   return { x0: cos * a + sin * b, y0: -sin * a + cos * b, ix: cos, iy: -sin, jx: sin, jy: cos }

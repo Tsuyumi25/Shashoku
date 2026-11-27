@@ -296,8 +296,13 @@ export interface DrawnLabel {
 export interface LabelTone {
   effect: ToneEffect
   fill: ImageData
-  /** The object's stored position, which the dots are laid from; see `labelToneGrid`. */
-  origin: Point
+  /**
+   * Where the bitmap's centre sits from the object's stored position, moved by
+   * the same snap the bitmap took. Built from what a drag leaves alone and the
+   * phase, so a drag inside one phase hands `tonedLabelHeld` the same grid; see
+   * `labelToneGrid`.
+   */
+  fromOrigin: Point
   /** The turn the engine drew the bitmap at, in radians, which the dots are taken back through. */
   spin: number
 }
@@ -362,7 +367,9 @@ export function drawnLabel(
   const { center, phase } = placeLabel(middle, blit, spin)
   const raster = rasterFor(painted, style, effects, phase, spin)
   const fill = toneEffect && raster.sample ? rasterFor(painted, style, effects, phase, spin, true).sample : null
-  const tone = toneEffect && fill ? { effect: toneEffect, fill: fill.image, origin: at, spin } : null
+  const fromMiddle = frameCenter({ x: 0, y: 0 }, box, layoutOrigin(style), turn, flip)
+  const fromOrigin = { x: fromMiddle.x - phase.x, y: fromMiddle.y - phase.y }
+  const tone = toneEffect && fill ? { effect: toneEffect, fill: fill.image, fromOrigin, spin } : null
   return { ...raster, box, center, mirror, plain: painted.plain, glow, tone }
 }
 
@@ -388,7 +395,7 @@ export function paintLabel(
     ? tonedLabelHeld(
         isSampleSource(drawn.sample, picture) ? drawn.sample.image : picture,
         drawn.tone.fill,
-        labelToneGrid({ center: drawn.center, mirror: drawn.mirror, spin: drawn.tone.spin, width, height }, drawn.tone.origin),
+        labelToneGrid({ mirror: drawn.mirror, spin: drawn.tone.spin, width, height }, drawn.tone.fromOrigin),
         drawn.tone.effect,
       )
     : picture

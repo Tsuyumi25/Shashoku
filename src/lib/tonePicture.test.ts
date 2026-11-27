@@ -78,28 +78,18 @@ describe('a label with its fill screened', () => {
 })
 
 describe('screentone on a text object', () => {
-  /** A grey square label placed with its anchor, screened as `paintLabel` would. */
-  function screenedAt(label: PlacedLabel, origin: { x: number; y: number }): Uint8ClampedArray {
+  /** A grey square label whose centre sits `fromOrigin` from the stored point, screened as `paintLabel` would. */
+  function screenedAt(label: PlacedLabel, fromOrigin: { x: number; y: number }): Uint8ClampedArray {
     const fill = flat(128, 128, 128, 255)
     const out = fill.slice()
-    screenPixels(fill, out, fill, SIDE, SIDE, labelToneGrid(label, origin), TONE)
+    screenPixels(fill, out, fill, SIDE, SIDE, labelToneGrid(label, fromOrigin), TONE)
     return out
   }
 
-  it('carries its dots along when the object moves, like a sheet stuck to it', () => {
-    const here: PlacedLabel = { center: { x: 200.5, y: 150.5 }, mirror: { x: 1, y: 1 }, spin: 0, width: SIDE, height: SIDE }
-    const moved: PlacedLabel = { ...here, center: { x: 213.5, y: 156.5 } }
-    expect(screenedAt(moved, { x: 193, y: 146 })).toEqual(screenedAt(here, { x: 180, y: 140 }))
-  })
-
   it('keeps every point of the letters under the same ink however the object is turned or flipped', () => {
-    const origin = { x: 300, y: 200 }
     /** Where the frame's centre sits from the stored point, before turning and flipping. */
     const offset = { x: 7, y: 3 }
-    const upright = screenedAt(
-      { center: { x: origin.x + offset.x, y: origin.y + offset.y }, mirror: { x: 1, y: 1 }, spin: 0, width: SIDE, height: SIDE },
-      origin,
-    )
+    const upright = screenedAt({ mirror: { x: 1, y: 1 }, spin: 0, width: SIDE, height: SIDE }, offset)
 
     const cases: [number, Flip][] = [
       [Math.PI / 2, { x: false, y: false }],
@@ -112,11 +102,11 @@ describe('screentone on a text object', () => {
       // The object's own flip and turn carry the frame's centre around the stored point.
       const fx = flip.x ? -offset.x : offset.x
       const fy = flip.y ? -offset.y : offset.y
-      const center = {
-        x: origin.x + Math.cos(rotation) * fx - Math.sin(rotation) * fy,
-        y: origin.y + Math.sin(rotation) * fx + Math.cos(rotation) * fy,
+      const fromOrigin = {
+        x: Math.cos(rotation) * fx - Math.sin(rotation) * fy,
+        y: Math.sin(rotation) * fx + Math.cos(rotation) * fy,
       }
-      const turned = screenedAt({ center, mirror, spin, width: SIDE, height: SIDE }, origin)
+      const turned = screenedAt({ mirror, spin, width: SIDE, height: SIDE }, fromOrigin)
       // The engine puts the letters' point b at R(spin)·b from the bitmap's centre.
       const c = Math.round(Math.cos(spin))
       const n = Math.round(Math.sin(spin))

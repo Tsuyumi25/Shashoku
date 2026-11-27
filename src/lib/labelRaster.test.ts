@@ -297,6 +297,20 @@ describe('drawnLabel', () => {
     expect(calls.length - afterFirst).toBeLessThanOrEqual(3)
   })
 
+  it('keeps a screentone where it sits on the letters for as long as the phase holds', () => {
+    const text = uniqueText()
+    const style = styleWith({ align: 'center' })
+    const tone: LayerEffect[] = [{ kind: 'tone', spacing: 5.5, angle: 45, density: 50 }]
+    const toneAt = (x: number) => drawnLabel(text, style, tone, { x, y: 60 }).tone?.fromOrigin
+    const here = toneAt(100.25)
+    expect(here).toBeDefined()
+    // The corner lands on 79.75 and 79.77, both phase 0.75; then 80.75, the same phase a pixel on.
+    expect(toneAt(100.27)).toEqual(here)
+    expect(toneAt(101.25)).toEqual(here)
+    // 80.0 is phase 0, where the letters sit a different fraction into the bitmap and the dots go with them.
+    expect(toneAt(100.5)).not.toEqual(here)
+  })
+
   it('hands the phase to the engine in page pixels, unconverted', () => {
     drawnLabel(uniqueText(), styleWith({ align: 'center' }), NONE, { x: 100.25, y: 60 })
     // The odd box halves onto a quarter: 100.25 - 41/2 is 79.75, so 0.75 is
