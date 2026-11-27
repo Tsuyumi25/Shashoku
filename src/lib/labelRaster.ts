@@ -13,7 +13,7 @@ import {
   defaultFamily,
   representativeOf,
 } from './fontCatalog'
-import { measureFor, sampleFor, type Sample } from './fontSampleCache'
+import { isSampleSource, measureFor, sampleFor, type Sample } from './fontSampleCache'
 import { glowPictureHeld } from './glowPicture'
 import { labelToneGrid, tonedLabelHeld } from './tonePicture'
 import { drawnTurn, NO_FLIP, type Flip } from './flip'
@@ -386,7 +386,7 @@ export function paintLabel(
   const { width, height } = drawn.sample.image
   const shown = drawn.tone
     ? tonedLabelHeld(
-        picture,
+        isSampleSource(drawn.sample, picture) ? drawn.sample.image : picture,
         drawn.tone.fill,
         labelToneGrid({ center: drawn.center, mirror: drawn.mirror, spin: drawn.tone.spin, width, height }, drawn.tone.origin),
         drawn.tone.effect,

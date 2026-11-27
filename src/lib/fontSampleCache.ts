@@ -320,6 +320,11 @@ export function sampleSource(sample: Sample): OffscreenCanvas {
   return off
 }
 
+/** Whether `picture` is the canvas `sampleSource` made for this sample, asked without making one. */
+export function isSampleSource(sample: Sample, picture: CanvasImageSource): boolean {
+  return sources.get(sample) === picture
+}
+
 let cachedBytes = 0
 
 export function sampleFor(req: SampleRequest): Sample {

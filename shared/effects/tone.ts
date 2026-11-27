@@ -23,15 +23,31 @@ export function withTone(effects: readonly LayerEffect[], tone: ToneEffect | nul
 export function toneInk(x: number, y: number, density: number, spacing: number, cos: number, sin: number): number {
   if (density <= 0) return 0
   if (density >= 1) return 1
+  return toneInkOf(toneDot(density), x, y, spacing, cos, sin)
+}
+
+/** The part of a dot that the density alone decides, for a density strictly between 0 and 1. */
+export interface ToneDot {
+  inverted: boolean
+  shift: number
+  n: number
+  r: number
+}
+
+export function toneDot(density: number): ToneDot {
   const inverted = density > 0.5
   const area = inverted ? 1 - density : density
-  const shift = inverted ? 0.5 : 0
+  const n = area <= 0.3 ? 2 : 2 - (area - 0.3) / 0.2
+  return { inverted, shift: inverted ? 0.5 : 0, n, r: Math.sqrt(area / unitBallArea(n)) }
+}
+
+/** `toneInk` for a dot already worked out, so a run of pixels at one density pays for it once. */
+export function toneInkOf(dot: ToneDot, x: number, y: number, spacing: number, cos: number, sin: number): number {
+  const { inverted, shift, n, r } = dot
   const u = (x * cos + y * sin) / spacing + shift
   const v = (-x * sin + y * cos) / spacing + shift
   const a = Math.abs(u - Math.round(u))
   const b = Math.abs(v - Math.round(v))
-  const n = area <= 0.3 ? 2 : 2 - (area - 0.3) / 0.2
-  const r = Math.sqrt(area / unitBallArea(n))
   const an = a ** n
   const bn = b ** n
   const d = (an + bn) ** (1 / n)

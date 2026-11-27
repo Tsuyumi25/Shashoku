@@ -1,5 +1,5 @@
 import type { ToneEffect } from '@shared/effects/types'
-import { toneInk } from '@shared/effects/tone'
+import { toneDot, toneInkOf } from '@shared/effects/tone'
 
 /**
  * Where a picture's pixels fall on the sheet the dots are printed on: pixel
@@ -81,15 +81,20 @@ export function tonePicture(
  * difference.
  */
 export function tonedLabel(
-  whole: CanvasImageSource,
+  whole: CanvasImageSource | ImageData,
   fill: ImageData,
   grid: SheetGrid,
   tone: ToneEffect,
 ): OffscreenCanvas {
   const { width, height } = fill
   const { canvas, ctx } = canvasOf(width, height)
-  ctx.drawImage(whole, 0, 0, width, height)
-  const pixels = ctx.getImageData(0, 0, width, height)
+  let pixels: ImageData
+  if ('data' in whole) {
+    pixels = new ImageData(whole.data.slice(), width, height)
+  } else {
+    ctx.drawImage(whole, 0, 0, width, height)
+    pixels = ctx.getImageData(0, 0, width, height)
+  }
   screenPixels(fill.data, pixels.data, pixels.data, width, height, grid, tone)
   ctx.putImageData(pixels, 0, 0)
   return canvas
@@ -101,7 +106,7 @@ export function tonedLabel(
  * that repaints every frame of a drag only re-screens what moved.
  */
 export function tonedLabelHeld(
-  whole: CanvasImageSource,
+  whole: CanvasImageSource | ImageData,
   fill: ImageData,
   grid: SheetGrid,
   tone: ToneEffect,
@@ -114,7 +119,7 @@ export function tonedLabelHeld(
   return picture
 }
 
-const heldByPicture = new WeakMap<CanvasImageSource, { fill: ImageData; key: string; picture: OffscreenCanvas }>()
+const heldByPicture = new WeakMap<CanvasImageSource | ImageData, { fill: ImageData; key: string; picture: OffscreenCanvas }>()
 
 /**
  * Screens `ink` into `out`, straight RGBA both. With `over`, the dots go under
@@ -134,6 +139,8 @@ export function screenPixels(
   const cos = Math.cos(rad)
   const sin = Math.sin(rad)
   const fixed = tone.density === 'image' ? null : tone.density / 100
+  let dotDensity = 0.5
+  let dotShape = toneDot(dotDensity)
   for (let j = 0; j < height; j++) {
     const rowX = grid.x0 + grid.jx * j
     const rowY = grid.y0 + grid.jy * j
@@ -144,8 +151,15 @@ export function screenPixels(
       const g = ink[at + 1]!
       const b = ink[at + 2]!
       const density = a === 0 ? 0 : (fixed ?? 1 - (0.299 * r + 0.587 * g + 0.114 * b) / 255) * a
-      const dot =
-        density === 0 ? 0 : toneInk(rowX + grid.ix * i, rowY + grid.iy * i, density, tone.spacing, cos, sin)
+      let dot = 0
+      if (density >= 1) dot = 1
+      else if (density > 0) {
+        if (density !== dotDensity) {
+          dotDensity = density
+          dotShape = toneDot(density)
+        }
+        dot = toneInkOf(dotShape, rowX + grid.ix * i, rowY + grid.iy * i, tone.spacing, cos, sin)
+      }
       if (over === null) {
         out[at] = 0
         out[at + 1] = 0
