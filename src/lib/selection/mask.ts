@@ -23,6 +23,14 @@ import type { ShapeRaster } from '@/lib/selection/raster'
 /** What a gesture does to the selection already on the page. */
 export type SelectionOp = 'new' | 'add' | 'subtract' | 'intersect'
 
+/** Shift adds, Alt takes away, and the two together keep only the overlap. */
+export function opOfModifiers(e: { shiftKey: boolean; altKey: boolean }): SelectionOp {
+  if (e.shiftKey && e.altKey) return 'intersect'
+  if (e.shiftKey) return 'add'
+  if (e.altKey) return 'subtract'
+  return 'new'
+}
+
 /** Which page a mask belongs to, and how big that page is. */
 export interface MaskTarget {
   page: string

@@ -114,6 +114,8 @@
           v-if="row.entry.kind === 'raster' && layersDir"
           :entry="row.entry"
           :layers-dir="layersDir"
+          title="Ctrl+點擊：選取這個圖層的內容（加 Shift 增加、Alt 減去、兩個都按取交集）"
+          @click="onThumbClick(row.entry, $event)"
         />
         <component
           v-else
@@ -250,6 +252,7 @@ import CodeEditField from '@/components/CodeEditField.vue'
 import { LAYER_ORDER_MENU, restackOf } from '@/lib/layerOrderMenu'
 import { useUnitMenu } from '@/composables/useUnitMenu'
 import LayerThumb from '@/components/LayerThumb.vue'
+import { useLayerContentSelection } from '@/composables/useLayerContentSelection'
 import { useMarkupSession } from '@/composables/useMarkupSession'
 import { textWriter } from '@/composables/useTextEditSurface'
 import { familyIsMissing, missingFamilyLabel } from '@/lib/labelRaster'
@@ -319,6 +322,15 @@ function onPick(row: LayerTreeRow, e: MouseEvent) {
   if (e.shiftKey) editor.extendSelectionTo(row.entry.id, sequence.value)
   else if (e.ctrlKey || e.metaKey) editor.toggleSelected(row.entry.id)
   else editor.selectOnly(row.entry.id)
+}
+
+const { selectContentOf } = useLayerContentSelection()
+
+/** Ctrl on the thumbnail selects the layer's pixels; without it the press is the row's. */
+function onThumbClick(entry: RasterLayerEntry, e: MouseEvent) {
+  if (!e.ctrlKey && !e.metaKey) return
+  e.stopPropagation()
+  void selectContentOf(entry, e).catch((err: unknown) => console.error('select layer content failed', err))
 }
 
 const rowMenuAt = ref<{ x: number; y: number } | null>(null)

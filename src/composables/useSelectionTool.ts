@@ -3,7 +3,7 @@ import { pixelHexAt } from '@/lib/color'
 import { useExplodeStore, WHOLE_PAGE } from '@/stores/explodeStore'
 import { pressureFrom } from '@/lib/selection/brushInput'
 import { heldSinceStart } from '@/lib/selection/marquee'
-import type { SelectionOp } from '@/lib/selection/mask'
+import { opOfModifiers } from '@/lib/selection/mask'
 import type { Point } from '@/lib/selection/rect'
 import { lineStartOn } from '@/lib/selection/strokeEnd'
 import { magicWandRaster } from '@/lib/selection/wand'
@@ -137,13 +137,6 @@ export function useSelectionTool(
     return rect === null ? null : explode.pageAtScreen(e.clientX, e.clientY, rect, heldRegion)
   }
 
-  function opOf(e: { shiftKey: boolean; altKey: boolean }): SelectionOp {
-    if (e.shiftKey && e.altKey) return 'intersect'
-    if (e.shiftKey) return 'add'
-    if (e.altKey) return 'subtract'
-    return 'new'
-  }
-
   function modifiers(e: PointerEvent) {
     if (!e.shiftKey) shiftReleased = true
     if (!e.altKey) altReleased = true
@@ -191,7 +184,7 @@ export function useSelectionTool(
         selection.applyShape(
           target,
           magicWandRaster(pixels, target.w, target.h, at),
-          opOf(e),
+          opOfModifiers(e),
           'select-wand',
         )
       }
@@ -217,7 +210,7 @@ export function useSelectionTool(
     altAtStart = e.altKey
     shiftReleased = false
     altReleased = false
-    selection.beginGesture(kind, opOf(e), target, at)
+    selection.beginGesture(kind, opOfModifiers(e), target, at)
     return true
   }
 
