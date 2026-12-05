@@ -73,6 +73,16 @@
         <button
           type="button"
           class="panel-action"
+          title="匯入圖片成新圖層（也可以拖進畫布，或 Ctrl+V 貼上）"
+          :disabled="!editor.currentPageId"
+          @click="imagePicker?.click()"
+        >
+          <ImagePlus :size="14" />
+        </button>
+        <input ref="imagePicker" type="file" accept="image/*" multiple hidden @change="onPickImages" />
+        <button
+          type="button"
+          class="panel-action"
           title="複製圖層；有選區時拷貝選區內容成新圖層（Ctrl+J）"
           :disabled="!canDuplicate && !pixels.liftsSelection.value"
           @click="onDuplicate"
@@ -135,9 +145,11 @@ import {
   Copy,
   FilePlus,
   FolderPlus,
+  ImagePlus,
   PaintBucket,
   Trash2,
 } from '@lucide/vue'
+import { useTemplateRef } from 'vue'
 import DockColumn from '@/components/dock/DockColumn.vue'
 import { CENTER_MIN, floorWidth } from '@/components/dock/dock'
 import CanvasBottomBar from '@/components/CanvasBottomBar.vue'
@@ -147,6 +159,7 @@ import LayerTree from '@/components/LayerTree.vue'
 import PageNav from '@/components/PageNav.vue'
 import TranslateSidebar from '@/modes/TranslateSidebar.vue'
 import { useFillSelection } from '@/composables/useFillSelection'
+import { useImportImage } from '@/composables/useImportImage'
 import { useMergeLayers } from '@/composables/useMergeLayers'
 import { useSelectionPixels } from '@/composables/useSelectionPixels'
 import { useEditorStore } from '@/stores/editorStore'
@@ -154,7 +167,6 @@ import { usePreferencesStore } from '@/stores/preferencesStore'
 import { useProjectStore } from '@/stores/projectStore'
 import type { GroupLayerEntry, RasterLayerEntry } from '@shared/page/types'
 import { generateId } from '@shared/page/schema'
-import { pathOf } from '@shared/page/tree'
 import { everyEntry } from '@shared/page/trees'
 import type { SidePanel } from '@shared/preferences/types'
 import { nextAutoName } from '@/lib/autoName'
@@ -171,6 +183,18 @@ const preferences = usePreferencesStore()
 const { canFill, fillSelection } = useFillSelection()
 const { canMerge, canDuplicate, mergeBySelection, duplicateLayer } = useMergeLayers()
 const pixels = useSelectionPixels()
+const { importImages } = useImportImage()
+const imagePicker = useTemplateRef('imagePicker')
+
+function onPickImages(e: Event) {
+  const input = e.target as HTMLInputElement
+  const files = [...(input.files ?? [])]
+  // Cleared so picking the same file again still reports a change.
+  input.value = ''
+  void importImages(files.map((f) => ({ blob: f, name: f.name }))).catch((err: unknown) =>
+    console.error('image import failed', err),
+  )
+}
 
 function onFill() {
   void fillSelection().catch((err: unknown) => console.error('fill failed', err))
@@ -204,10 +228,7 @@ function onAddFolder() {
   editor.cmdAddFolder(editor.currentPageId, nextAutoName(takenNames('group'), '資料夾'))
 }
 
-/**
- * A blank layer, above whatever the cursor is on — where every panel puts a new
- * one. It has no frame and no file behind it yet; the first write places both.
- */
+/** A blank layer. It has no frame and no file behind it yet; the first write places both. */
 function onAddLayer() {
   const page = editor.currentPageId
   if (!page) return
@@ -232,10 +253,7 @@ function onAddLayer() {
     alphaLocked: false,
   }
 
-  const path = editor.cursorId ? pathOf(editor.workingTree(page), editor.cursorId) : null
-  const at =
-    path === null ? undefined : [...path.slice(0, -1), path[path.length - 1] + 1]
-  editor.cmdAddRasterLayer(page, layer, at)
+  editor.cmdAddRasterLayers(page, [layer])
 }
 
 </script>

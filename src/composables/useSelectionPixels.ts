@@ -5,8 +5,7 @@ import { generateId } from '@shared/page/schema'
 import { layersDirOf } from '@shared/ssk/constants'
 import { useRasterTarget } from '@/composables/useRasterTarget'
 import { nextAutoName } from '@/lib/autoName'
-import { hugContent } from '@/lib/layerTransform'
-import { context2d, encodePng } from '@/lib/pageComposite'
+import { context2d, encodePng, huggedPatch } from '@/lib/pageComposite'
 import { maskPixels } from '@/lib/selection/fill'
 import { isEmptyRect, type Rect } from '@/lib/selection/rect'
 import { rasterJournal, useEditorStore } from '@/stores/editorStore'
@@ -212,24 +211,7 @@ export function useSelectionPixels() {
     }
     const image = ctx.getImageData(0, 0, bounds.w, bounds.h)
     maskPixels(image.data, mask)
-
-    const hugged = hugContent(image.data, bounds)
-    // Written rather than drawn, here and below: putImageData ignores
-    // compositing entirely, so the straight alpha the mask left survives into
-    // the PNG unmultiplied — and trimming out of the bytes already in hand,
-    // rather than cropping with a draw, keeps it from passing through
-    // premultiplied and back for the sake of a translation.
-    if (hugged.frame.w === bounds.w && hugged.frame.h === bounds.h) {
-      ctx.putImageData(image, 0, 0)
-      return { canvas, frame: hugged.frame }
-    }
-    const cropped = new OffscreenCanvas(hugged.frame.w, hugged.frame.h)
-    context2d(cropped).putImageData(
-      new ImageData(hugged.data, hugged.frame.w, hugged.frame.h),
-      0,
-      0,
-    )
-    return { canvas: cropped, frame: hugged.frame }
+    return huggedPatch(canvas, image, bounds)
   }
 
   return { erasesPixels, liftsSelection, eraseSelection, liftSelection }

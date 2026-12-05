@@ -17,7 +17,7 @@ import { drawnLabel, paintLabel, paintLabelGlow } from '@/lib/labelRaster'
 import { flipOf } from '@/lib/flip'
 import { withJoinedBands, withoutOuterBand } from '@/lib/joinedStroke'
 import { glowAt, layerWithEffects, pictureWithEffects } from '@/lib/layerEffects'
-import { applyPlacement, type LayerPlacement } from '@/lib/layerTransform'
+import { applyPlacement, hugContent, type LayerPlacement } from '@/lib/layerTransform'
 import type { StrokeOverlay } from '@/stores/strokeOverlayStore'
 import { sampleSource } from '@/lib/fontSampleCache'
 
@@ -86,6 +86,30 @@ export function context2d(canvas: OffscreenCanvas): OffscreenCanvasRenderingCont
 export async function encodePng(canvas: OffscreenCanvas): Promise<Uint8Array> {
   const blob = await canvas.convertToBlob({ type: 'image/png' })
   return new Uint8Array(await blob.arrayBuffer())
+}
+
+/**
+ * The pixels read back off `canvas` over `box`, cut down to the frame they
+ * actually reach — on `canvas` itself when nothing needs trimming.
+ *
+ * Written rather than drawn: putImageData ignores compositing entirely, so
+ * straight alpha survives into the PNG unmultiplied — and trimming out of the
+ * bytes already in hand, rather than cropping with a draw, keeps it from
+ * passing through premultiplied and back for the sake of a translation.
+ */
+export function huggedPatch(
+  canvas: OffscreenCanvas,
+  image: ImageData,
+  box: Frame,
+): { canvas: OffscreenCanvas; frame: Frame } {
+  const hugged = hugContent(image.data, box)
+  if (hugged.frame.w === box.w && hugged.frame.h === box.h) {
+    context2d(canvas).putImageData(image, 0, 0)
+    return { canvas, frame: hugged.frame }
+  }
+  const cropped = new OffscreenCanvas(hugged.frame.w, hugged.frame.h)
+  context2d(cropped).putImageData(new ImageData(hugged.data, hugged.frame.w, hugged.frame.h), 0, 0)
+  return { canvas: cropped, frame: hugged.frame }
 }
 
 /** A layer with no frame yet has nothing to draw and no file worth reading. */

@@ -2157,14 +2157,29 @@ export const useEditorStore = defineStore('editor', () => {
   }
 
   /**
+   * In one step, above whatever the cursor is on — where every panel puts a new
+   * layer — or on top when the cursor is on nothing in this page's working
+   * tree. The last of them ends up uppermost.
+   *
    * A blank layer arrives with no frame at all. The first write places one and
    * later writes that reach past it grow it — an AI erase patch extended by
    * hand has to grow the same way, so nothing here is owed to this button alone.
    */
-  function cmdAddRasterLayer(pageId: string, layer: RasterLayerEntry, path?: number[]) {
+  function cmdAddRasterLayers(pageId: string, layers: readonly RasterLayerEntry[]) {
+    const last = layers.at(-1)
+    if (last === undefined) return
     const project = useProjectStore()
-    cmdReshape(`add-layer ${layer.id}`, pageId, () => project.addLayer(pageId, layerHome(), layer, path))
-    selectOnly(layer.id)
+    const at = cursorId.value === null ? null : pathOf(workingTree(pageId), cursorId.value)
+    const label = layers.length === 1 ? `add-layer ${last.id}` : `add-layers ${layers.length}`
+    cmdReshape(label, pageId, () => {
+      for (const [k, layer] of layers.entries()) {
+        const path = at === null ? undefined : [...at.slice(0, -1), at[at.length - 1] + 1 + k]
+        project.addLayer(pageId, layerHome(), layer, path)
+      }
+    })
+    selectedIds.value = new Set(layers.map((l) => l.id))
+    cursorId.value = last.id
+    anchorId.value = last.id
   }
 
   function newFolder(name: string): GroupLayerEntry {
@@ -3503,7 +3518,7 @@ export const useEditorStore = defineStore('editor', () => {
     cmdShiftObjects,
     cmdRotateLabel,
     cmdScaleLabel,
-    cmdAddRasterLayer,
+    cmdAddRasterLayers,
     cmdAddFolder,
     cmdGroupSelection,
     cmdDissolveFolder,

@@ -14,6 +14,8 @@
     @lostpointercapture="onLostPointerCapture"
     @pointerleave="onPointerLeave"
     @dblclick="selectionTool.onDoubleClick()"
+    @dragover="onImageDragOver"
+    @drop="onImageDrop"
     @contextmenu.prevent
   >
     <template v-if="currentFile && pageReady">
@@ -444,6 +446,7 @@ import { useLayerBitmaps } from '@/composables/useLayerBitmaps'
 import { useLayerBrush } from '@/composables/useLayerBrush'
 import { useRemoveStrokes } from '@/composables/useRemoveStrokes'
 import { useLayerPlacement } from '@/composables/useLayerPlacement'
+import { useImportImage } from '@/composables/useImportImage'
 import { useSelectionOverlay } from '@/composables/useSelectionOverlay'
 import { useRasterTarget } from '@/composables/useRasterTarget'
 import { useSelectionTool } from '@/composables/useSelectionTool'
@@ -2876,6 +2879,41 @@ useEventListener(window, 'blur', () => {
   altDown.value = false
   ctrlDown.value = false
   holding.value = false
+})
+
+const { importImages } = useImportImage()
+
+function imageFilesOf(data: DataTransfer | null): File[] {
+  return [...(data?.files ?? [])].filter((f) => f.type.startsWith('image/'))
+}
+
+function onImageDragOver(e: DragEvent) {
+  if (!pageReady.value || !e.dataTransfer?.types.includes('Files')) return
+  e.preventDefault()
+  e.dataTransfer.dropEffect = 'copy'
+}
+
+function onImageDrop(e: DragEvent) {
+  const files = imageFilesOf(e.dataTransfer)
+  if (!pageReady.value || files.length === 0 || !containerRef.value) return
+  e.preventDefault()
+  const rect = containerRef.value.getBoundingClientRect()
+  const region = explode.regionAtScreen(e.clientX, e.clientY, rect)
+  const at = region === null ? undefined : explode.pageAtScreen(e.clientX, e.clientY, rect, region)
+  void importImages(files.map((f) => ({ blob: f, name: f.name })), at).catch((err: unknown) =>
+    console.error('image import failed', err),
+  )
+}
+
+useEventListener(window, 'paste', (e: ClipboardEvent) => {
+  if (ui.view !== 'editor' || ui.panelOpen || !pageReady.value) return
+  if (ownsKeyboard(document.activeElement)) return
+  const files = imageFilesOf(e.clipboardData)
+  if (files.length === 0) return
+  e.preventDefault()
+  void importImages(files.map((f) => ({ blob: f, name: null }))).catch((err: unknown) =>
+    console.error('image import failed', err),
+  )
 })
 </script>
 
