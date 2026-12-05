@@ -58,9 +58,9 @@
         v-if="pageId && pool.length"
         type="button"
         class="route-btn"
-        :class="[ocr.showing(pageId) && 'route-btn-boxes']"
-        title="把辨識到的區域畫在畫稿上"
-        @click="ocr.toggleBoxes(pageId)"
+        :class="[ocr.boxesShown && 'route-btn-boxes']"
+        title="把辨識到的區域畫在畫稿上，每一頁一起開關"
+        @click="ocr.toggleBoxes()"
       >
         <SquareDashed :size="11" />
         <span>框</span>

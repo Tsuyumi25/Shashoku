@@ -599,7 +599,7 @@ const joined = computed(() =>
  */
 const ocrBoxes = computed(() => {
   const pageId = editor.currentPageId
-  if (!pageId || !ocr.showing(pageId)) return []
+  if (!pageId || !ocr.boxesShown) return []
   const seen = new Set<string>()
   return project
     .readingsOfPage(pageId)

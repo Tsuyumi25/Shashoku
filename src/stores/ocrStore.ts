@@ -180,20 +180,14 @@ export const useOcrStore = defineStore('ocr', () => {
   }
 
   /**
-   * Whether a page's boxes are drawn over the artwork. One switch rather than
-   * one per reader: there is one trip now, so there is one set of regions.
+   * Whether the boxes are drawn over the artwork, on every page at once. One
+   * switch rather than one per reader: there is one trip now, so there is one
+   * set of regions.
    */
-  const shown = ref(new Set<string>())
+  const boxesShown = ref(false)
 
-  function showing(pageId: string): boolean {
-    return shown.value.has(pageId)
-  }
-
-  function toggleBoxes(pageId: string) {
-    const next = new Set(shown.value)
-    if (next.has(pageId)) next.delete(pageId)
-    else next.add(pageId)
-    shown.value = next
+  function toggleBoxes() {
+    boxesShown.value = !boxesShown.value
   }
 
   /**
@@ -225,7 +219,7 @@ export const useOcrStore = defineStore('ocr', () => {
       )
       useProjectStore().absorbReadings(pageId, arrivalsOf(found))
       settle(pageId)
-      shown.value = new Set(shown.value).add(pageId)
+      boxesShown.value = true
       return true
     } catch (e) {
       problem.value = e instanceof Error ? e.message : String(e)
@@ -308,15 +302,13 @@ export const useOcrStore = defineStore('ocr', () => {
    */
   function forget(pageId: string) {
     useProjectStore().forgetReadings(pageId)
-    shown.value = new Set()
     problem.value = null
   }
 
   return {
     pointedAt,
     pointAt,
-    shown,
-    showing,
+    boxesShown,
     toggleBoxes,
     running,
     busy,
