@@ -172,6 +172,7 @@ export function parseProjectJson(raw: string): ProjectJson {
     faces,
     nextFace: parseNextFace(data.nextFace, faces),
     activeFace: typeof data.activeFace === 'string' && data.activeFace.length > 0 ? data.activeFace : undefined,
+    lastPage: typeof data.lastPage === 'string' && data.lastPage.length > 0 ? data.lastPage : undefined,
     exportMenu: parseExportMenu(data.exportProfiles, generateId),
   }
 }
@@ -190,6 +191,7 @@ export function serializeProjectJson(project: ProjectJson): string {
   if (project.retouchLayerNames !== undefined) out.retouchLayerNames = project.retouchLayerNames
   if (project.faces !== undefined) out.faces = project.faces
   if (project.activeFace !== undefined) out.activeFace = project.activeFace
+  if (project.lastPage !== undefined) out.lastPage = project.lastPage
   if (project.nextFace !== undefined) out.nextFace = project.nextFace
   if (project.exportMenu !== undefined) out.exportProfiles = serializeExportMenu(project.exportMenu)
   return `${JSON.stringify(out, null, 2)}\n`

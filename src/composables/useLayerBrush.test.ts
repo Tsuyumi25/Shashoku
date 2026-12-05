@@ -95,6 +95,7 @@ beforeAll(() => {
       writePage: () => Promise.resolve(),
       deleteLayerParts: () => Promise.resolve(),
       writeManifest: () => Promise.resolve(),
+      writeProjectMeta: () => Promise.resolve(),
     },
   })
 })

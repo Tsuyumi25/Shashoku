@@ -84,6 +84,8 @@ export interface ProjectJson {
   faces?: TranslationFace[]
   /** Which face the interface works on — the one Shift+S switches to from the source. */
   activeFace?: string
+  /** The page the interface was last on, which the next open starts from. */
+  lastPage?: string
   /** The number the next face added is given. */
   nextFace?: number
   /**

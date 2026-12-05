@@ -117,3 +117,16 @@ describe('retouch layer names', () => {
     expect(parseProjectJson(serializeProjectJson(defaultProjectJson())).retouchLayerNames).toBeUndefined()
   })
 })
+
+describe('the page last open', () => {
+  it('comes back with what was written', () => {
+    const project = { ...defaultProjectJson(), pages: ['a', 'b'], lastPage: 'b' }
+    expect(parseProjectJson(serializeProjectJson(project)).lastPage).toBe('b')
+  })
+
+  it('is absent in a project written before it was kept, which still opens', () => {
+    const parsed = parseProjectJson(raw({ pages: ['a'] }))
+    expect(parsed.lastPage).toBeUndefined()
+    expect(JSON.parse(serializeProjectJson(parsed))).not.toHaveProperty('lastPage')
+  })
+})

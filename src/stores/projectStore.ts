@@ -306,6 +306,12 @@ export const useProjectStore = defineStore('project', () => {
     markMetaDirty()
   }
 
+  function setLastPage(pageId: string): void {
+    if (projectMeta.value.lastPage === pageId) return
+    projectMeta.value.lastPage = pageId
+    markMetaDirty()
+  }
+
   function renameFace(id: string, name: string): void {
     const face = faces.value.find((f) => f.id === id)
     if (!face || face.name === name) return
@@ -1755,6 +1761,7 @@ export const useProjectStore = defineStore('project', () => {
     faceIds,
     activeFace,
     setActiveFace,
+    setLastPage,
     addFace,
     renameFace,
     deleteFace,

@@ -14,13 +14,14 @@ import { SHASHOKU_DIR } from '@shared/ssk/constants'
  * open has read shows up here as an order the editor never saw.
  */
 const disk = new Map<string, string[]>()
+const lastPages = new Map<string, string>()
 
 function rootOfShashokuDir(dir: string): string {
   return dir.slice(0, -(SHASHOKU_DIR.length + 1))
 }
 
 function metaRawOf(root: string): string {
-  return serializeProjectJson({ ...defaultProjectJson(), pages: disk.get(root) ?? [] })
+  return serializeProjectJson({ ...defaultProjectJson(), pages: disk.get(root) ?? [], lastPage: lastPages.get(root) })
 }
 
 function stubWindow(opts?: { onReadProjectMeta?: (rootPath: string) => void }) {
@@ -40,7 +41,9 @@ function stubWindow(opts?: { onReadProjectMeta?: (rootPath: string) => void }) {
         return metaRawOf(rootPath)
       },
       writeProjectMeta: async (shashokuDir: string, raw: string) => {
-        disk.set(rootOfShashokuDir(shashokuDir), parseProjectJson(raw).pages)
+        const meta = parseProjectJson(raw)
+        disk.set(rootOfShashokuDir(shashokuDir), meta.pages)
+        if (meta.lastPage !== undefined) lastPages.set(rootOfShashokuDir(shashokuDir), meta.lastPage)
       },
       readPage: async () => ({ manifestRaw: '', ocrRaw: null }),
       scanWorkspaces: async () => ({ roots: [] }),
@@ -56,6 +59,7 @@ function stubWindow(opts?: { onReadProjectMeta?: (rootPath: string) => void }) {
 beforeEach(() => {
   setActivePinia(createPinia())
   disk.clear()
+  lastPages.clear()
 })
 
 /** One page order pushed onto a book's own history and landed, open or not. */
@@ -116,6 +120,35 @@ describe('switching between books', () => {
     await open.openPath('/book-a')
 
     expect(editor.canUndo).toBe(false)
+  })
+})
+
+describe('the page a book opens on', () => {
+  it('is the one it was left on, after switching away and back', async () => {
+    stubWindow()
+    disk.set('/book-a', ['a1', 'a2', 'a3'])
+    disk.set('/book-b', ['b1'])
+    const editor = useEditorStore()
+    const open = useOpenProject()
+
+    await open.openPath('/book-a')
+    expect(editor.currentPageId).toBe('a1')
+    editor.showPage('a3')
+    await open.openPath('/book-b')
+    expect(editor.currentPageId).toBe('b1')
+    await open.openPath('/book-a')
+
+    expect(editor.currentPageId).toBe('a3')
+  })
+
+  it('is the first page when the one it was left on is gone', async () => {
+    stubWindow()
+    disk.set('/book-a', ['a1', 'a2'])
+    lastPages.set('/book-a', 'gone')
+
+    await useOpenProject().openPath('/book-a')
+
+    expect(useEditorStore().currentPageId).toBe('a1')
   })
 })
 

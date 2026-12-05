@@ -46,7 +46,8 @@ export function useOpenProject() {
     // Where a card was dragged to is this session's, and the session ends here.
     // The placement is deterministic, so every card comes back where it was.
     cards.reset()
-    editor.startOnPage(project.files[0]?.pageId ?? null)
+    const last = project.projectMeta.lastPage
+    editor.startOnPage((project.files.find((f) => f.pageId === last) ?? project.files[0])?.pageId ?? null)
     if (leaving !== null && leaving !== project.rootPath) editor.closeBook(leaving)
     await library.refresh()
   }

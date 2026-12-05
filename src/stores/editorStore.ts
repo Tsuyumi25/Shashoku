@@ -1,4 +1,4 @@
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { defineStore } from 'pinia'
 import type {
   GroupLayerEntry,
@@ -386,6 +386,9 @@ export interface MaterialGives {
 
 export const useEditorStore = defineStore('editor', () => {
   const currentPageId = ref<string | null>(null)
+  watch(currentPageId, (pageId) => {
+    if (pageId !== null) useProjectStore().setLastPage(pageId)
+  })
 
   /**
    * One selection, held as a set with a cursor into it — never two selections
