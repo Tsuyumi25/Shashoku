@@ -248,6 +248,7 @@ export type CanvasTool =
   | 'brush'
   | 'eraser'
   | 'remove'
+  | 'whiteout'
 
 /** The tools whose drag builds a selection rather than acting on objects. */
 export const SELECTION_TOOLS = [

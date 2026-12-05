@@ -8,6 +8,7 @@ import {
   MousePointer2,
   MousePointerClick,
   Paintbrush,
+  PaintBucket,
   SquareDashed,
   Type,
   Wand,
@@ -46,4 +47,11 @@ export const CANVAS_TOOLS: CanvasToolEntry[] = [
   { tool: 'brush', icon: Paintbrush, name: '筆刷', key: 'B' },
   { tool: 'eraser', icon: Eraser, name: '橡皮擦', key: 'E' },
   { tool: 'remove', icon: Bandage, name: '移除工具', key: 'J', hint: '塗過的地方交給 LaMa 補回來' },
+  {
+    tool: 'whiteout',
+    icon: PaintBucket,
+    name: '塗白',
+    key: 'G',
+    hint: '指著封閉泡泡的底色，點一下用那個顏色把裡面的字蓋掉',
+  },
 ]

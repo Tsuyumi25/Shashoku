@@ -287,5 +287,5 @@ export function useSelectionTool(
     return pixelHexAt(pixels, w, h, at.x, at.y)
   }
 
-  return { onPointerDown, onPointerMove, onPointerUp, onDoubleClick, dropSample, colorAt }
+  return { onPointerDown, onPointerMove, onPointerUp, onDoubleClick, dropSample, colorAt, pixelsOf }
 }

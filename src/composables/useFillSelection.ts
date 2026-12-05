@@ -1,7 +1,8 @@
 import { computed } from 'vue'
+import type { RasterLayerEntry } from '@shared/page/types'
 import { layersDirOf } from '@shared/ssk/constants'
 import { useRasterTarget } from '@/composables/useRasterTarget'
-import { isEmptyRect } from '@/lib/selection/rect'
+import { isEmptyRect, type Rect } from '@/lib/selection/rect'
 import { rasterJournal, useEditorStore } from '@/stores/editorStore'
 import { useNoticeStore } from '@/stores/noticeStore'
 import { usePreferencesStore } from '@/stores/preferencesStore'
@@ -43,8 +44,6 @@ export function useFillSelection() {
   async function fillSelection(): Promise<void> {
     const page = editor.currentPageId
     if (page === null) return
-    const file = project.pageById(page)
-    if (!file) return
 
     const bounds = selection.bounds
     /*
@@ -64,6 +63,19 @@ export function useFillSelection() {
     if (refuse(page, entry)) return
     const mask = selection.maskPatchOf(page, bounds)
     if (mask === null) return
+    await fillMask(page, entry, mask, bounds, editor.foreground)
+  }
+
+  /** `color` laid onto `entry` through `mask`, one byte a pixel of `bounds`, as one step. */
+  async function fillMask(
+    page: string,
+    entry: RasterLayerEntry,
+    mask: Uint8Array | Uint8ClampedArray,
+    bounds: Rect,
+    color: string,
+  ): Promise<void> {
+    const file = project.pageById(page)
+    if (!file) return
 
     // The first edit of this layer, and the only time its whole pixels cross.
     await raster.take(entry, page, layersDirOf(file.pageDir), file.pageDir)
@@ -87,7 +99,7 @@ export function useFillSelection() {
       entry.id,
       new Uint8Array(mask),
       { x: bounds.x, y: bounds.y, w: bounds.w, h: bounds.h },
-      editor.foreground,
+      color,
       entry.alphaLocked,
     )
     // A selection that covered nothing, or a fully transparent colour. Neither
@@ -122,5 +134,5 @@ export function useFillSelection() {
     )
   }
 
-  return { canFill, fillSelection }
+  return { canFill, fillSelection, fillMask }
 }

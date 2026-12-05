@@ -82,6 +82,16 @@
       />
 
       <!--
+        What a click of the whiteout tool would lay down where the pointer
+        rests: the balloon's inside in its own ground colour, tinted so the
+        reach can be seen. Gone when the page is in pieces, whose places this
+        single box could not follow.
+      -->
+      <div v-if="whiteoutBox && !exploded" :style="stageStyle">
+        <canvas ref="whiteoutCanvasRef" class="absolute" :style="whiteoutBox" />
+      </div>
+
+      <!--
         ⭐ Everything that follows the document, under one transform.
 
         Each of these used to multiply its own page coordinates by the view,
@@ -444,6 +454,7 @@ import { layersDirOf } from '@shared/ssk/constants'
 import { useLayerAlpha } from '@/composables/useLayerAlpha'
 import { useLayerBitmaps } from '@/composables/useLayerBitmaps'
 import { useLayerBrush } from '@/composables/useLayerBrush'
+import { useWhiteout } from '@/composables/useWhiteout'
 import { useRemoveStrokes } from '@/composables/useRemoveStrokes'
 import { useLayerPlacement } from '@/composables/useLayerPlacement'
 import { useImportImage } from '@/composables/useImportImage'
@@ -1920,6 +1931,53 @@ const selectionTool = useSelectionTool(
   () => pageReady.value,
 )
 const layerBrush = useLayerBrush(containerRef)
+const whiteout = useWhiteout(() => selectionTool.pixelsOf('colour'))
+const whiteoutCanvasRef = useTemplateRef<HTMLCanvasElement>('whiteoutCanvasRef')
+
+const whiteoutBox = computed(() => {
+  const shown = whiteout.preview.value
+  if (shown === null || shown.page !== editor.currentPageId || editor.tool !== 'whiteout') return null
+  const { x, y, w, h } = shown.result.bounds
+  return { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` }
+})
+
+/** The tint a whiteout's reach is shown in, a quarter of the way over its own colour. */
+const WHITEOUT_TINT = [59, 130, 246] as const
+
+watch(
+  [() => whiteout.preview.value, whiteoutCanvasRef],
+  ([shown, cv]) => {
+    if (shown === null || cv === null) return
+    const { bounds, coverage, color } = shown.result
+    cv.width = bounds.w
+    cv.height = bounds.h
+    const ctx = cv.getContext('2d')
+    if (!ctx) return
+    const image = ctx.createImageData(bounds.w, bounds.h)
+    const ground = [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16))
+    const mixed = ground.map((v, c) => Math.round(v * 0.75 + WHITEOUT_TINT[c]! * 0.25))
+    for (let i = 0; i < coverage.length; i++) {
+      if (coverage[i] === 0) continue
+      image.data.set([mixed[0]!, mixed[1]!, mixed[2]!, 255], i * 4)
+    }
+    ctx.putImageData(image, 0, 0)
+  },
+  { flush: 'post' },
+)
+watch(
+  () => editor.tool,
+  (tool) => {
+    if (tool !== 'whiteout') whiteout.hover(null)
+  },
+)
+
+/** Where a pointer event lands on the page, through whichever piece shows it; null in a gap. */
+function pagePointOf(e: MouseEvent): { x: number; y: number } | null {
+  const rect = containerRef.value?.getBoundingClientRect()
+  if (!rect) return null
+  const region = explode.regionAtScreen(e.clientX, e.clientY, rect)
+  return region === null ? null : explode.pageAtScreen(e.clientX, e.clientY, rect, region)
+}
 const removal = useRemoveStrokes()
 // What was painted for the model belongs to the page and the tool it was painted with.
 watch([() => editor.currentPageId, () => editor.tool], () => removal.discard())
@@ -2247,7 +2305,9 @@ const gestureArmed = computed(() => spaceDown.value || rDown.value)
  * whose drag means something else — panning, turning, drawing a selection,
  * running a line from one object to another.
  */
-const framesTakePointer = computed(() => !gestureArmed.value && !selecting.value && !connecting.value)
+const framesTakePointer = computed(
+  () => !gestureArmed.value && !selecting.value && !connecting.value && editor.tool !== 'whiteout',
+)
 
 /**
  * Whether a raster layer's own rectangle is drawn at all. The move tool alone,
@@ -2322,7 +2382,8 @@ const canvasCursor = computed(() => {
     editor.tool === 'text' ||
     editor.tool === 'select-text' ||
     connecting.value ||
-    selecting.value
+    selecting.value ||
+    editor.tool === 'whiteout'
   )
     return 'cursor-crosshair'
   // The frames gave up the pointer, so what a layer can be done with has to be
@@ -2381,6 +2442,11 @@ function onPointerDown(e: PointerEvent) {
   }
   // Reaching here means bare page: the markers and the text stop the event on
   // their way out, so anything left started on the page itself.
+  if (editor.tool === 'whiteout') {
+    const at = pagePointOf(e)
+    if (at !== null) void whiteout.apply(at).catch((err: unknown) => console.error('whiteout failed', err))
+    return
+  }
   if (selecting.value) {
     // Alt over a mask tool is the eyedropper, as in Photoshop: it takes a
     // colour off the page and deliberately starts no stroke.
@@ -2692,6 +2758,10 @@ function onPointerMove(e: PointerEvent) {
     onConnectMove(screenToPagePx(e.clientX, e.clientY, rect, heldView.value, editor.viewContentSize))
     return
   }
+  if (editor.tool === 'whiteout') {
+    whiteout.hover(pagePointOf(e))
+    return
+  }
   if (layerBrush.onPointerMove(e)) return
   if (selecting.value) {
     selectionTool.onPointerMove(e)
@@ -2713,6 +2783,7 @@ function onPointerLeave() {
   cursorPos.value = null
   guideHover.value = null
   pointedLayerId.value = null
+  whiteout.hover(null)
   // The chain's loose end stays where the pointer left it rather than snapping
   // back to its source, so stepping off the canvas for the tool rail or a panel
   // does not look like the gesture broke.
@@ -2807,6 +2878,8 @@ useEventListener(window, 'keydown', (e) => {
     editor.setTool(e.shiftKey ? 'lasso-polygon' : 'lasso')
   } else if (key === 'w') {
     editor.setTool('wand')
+  } else if (key === 'g') {
+    editor.setTool('whiteout')
   } else if (key === 'b') {
     editor.setTool('brush')
   } else if (key === 'e') {
