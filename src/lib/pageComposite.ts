@@ -1,9 +1,11 @@
 import type { ManifestJson, RasterLayerEntry, TextLayerEntry } from '@shared/page/types'
-import type { LayerEffect } from '@shared/effects/types'
+import type { BlendIfEffect, LayerEffect } from '@shared/effects/types'
+import { activeBlendIf, applyBlendIf } from '@shared/effects/blendIf'
 import { joinedBelow, outerStrokeOf } from '@shared/effects/stroke'
 import {
   pageStack,
   stackedTextNodes,
+  type BufferStackNode,
   type RasterStackNode,
   type StackNode,
   type TextStackNode,
@@ -16,7 +18,7 @@ import { smoothingQualityFor } from '@/lib/coords'
 import { drawnLabel, paintLabel, paintLabelGlow } from '@/lib/labelRaster'
 import { flipOf } from '@/lib/flip'
 import { withJoinedBands, withoutOuterBand } from '@/lib/joinedStroke'
-import { glowAt, layerWithEffects, pictureWithEffects } from '@/lib/layerEffects'
+import { alphaBounds, glowAt, layerWithEffects, marginFor, pictureWithEffects } from '@/lib/layerEffects'
 import { applyPlacement, hugContent, type LayerPlacement } from '@/lib/layerTransform'
 import type { StrokeOverlay } from '@/stores/strokeOverlayStore'
 import { sampleSource } from '@/lib/fontSampleCache'
@@ -310,37 +312,106 @@ export function drawStack(
   nodes: readonly StackNode[],
   paint: StackPaint,
 ): void {
-  for (const node of nodes) {
-    ctx.save()
-    ctx.globalAlpha = node.opacity
-    ctx.globalCompositeOperation = canvasBlend(node.blendMode)
-    if (node.kind === 'raster') {
-      drawRaster(ctx, node, paint)
-    } else if (node.kind === 'text') {
-      paint.drawText(ctx, node, 'label')
-    } else if (node.kind === 'glow') {
-      if (node.entry.kind === 'text') {
-        paint.drawText(ctx, { kind: 'text', entry: node.entry, opacity: node.opacity, blendMode: node.blendMode }, 'halo')
-      } else {
-        drawRasterGlow(ctx, node.entry, paint)
-      }
-    } else {
-      // A folder with blending of its own has to become one picture before that
-      // blending can apply, which is the buffer the pass-through default avoids.
-      // Its effects are grown from that picture too, so members that touch
-      // share one outline rather than each drawing theirs across the other.
-      //
-      // Always page-sized and drawn in page coordinates, so whatever offset this
-      // context carries is applied once — when the finished buffer lands — and
-      // never again inside it.
-      const buffer = new OffscreenCanvas(paint.page.w, paint.page.h)
-      drawStack(context2d(buffer), node.children, paint)
-      const effected = pictureWithEffects(buffer, node.entry.effects)
-      if (effected) ctx.drawImage(effected.canvas, effected.frame.x, effected.frame.y)
-      else ctx.drawImage(buffer, 0, 0)
+  for (let i = 0; i < nodes.length; i++) {
+    const node = nodes[i]!
+    const blendIf = activeBlendIf(node.entry.effects)
+    if (blendIf === null) {
+      drawNode(ctx, node, paint)
+      continue
     }
-    ctx.restore()
+    // A halo is its owner's, drawn right under it, and the two are hidden together.
+    const owner = node.kind === 'glow' && nodes[i + 1]?.entry === node.entry ? nodes[++i]! : node
+    drawWithBlendIf(ctx, owner === node ? [node] : [node, owner], owner, blendIf, paint)
   }
+}
+
+function drawNode(ctx: OffscreenCanvasRenderingContext2D, node: StackNode, paint: StackPaint): void {
+  ctx.save()
+  ctx.globalAlpha = node.opacity
+  ctx.globalCompositeOperation = canvasBlend(node.blendMode)
+  if (node.kind === 'raster') {
+    drawRaster(ctx, node, paint)
+  } else if (node.kind === 'text') {
+    paint.drawText(ctx, node, 'label')
+  } else if (node.kind === 'glow') {
+    if (node.entry.kind === 'text') {
+      paint.drawText(ctx, { kind: 'text', entry: node.entry, opacity: node.opacity, blendMode: node.blendMode }, 'halo')
+    } else {
+      drawRasterGlow(ctx, node.entry, paint)
+    }
+  } else {
+    // A folder with blending of its own has to become one picture before that
+    // blending can apply, which is the buffer the pass-through default avoids.
+    // Its effects are grown from that picture too, so members that touch
+    // share one outline rather than each drawing theirs across the other.
+    const buffer = folderPicture(node, paint)
+    const effected = pictureWithEffects(buffer, node.entry.effects)
+    if (effected) ctx.drawImage(effected.canvas, effected.frame.x, effected.frame.y)
+    else ctx.drawImage(buffer, 0, 0)
+  }
+  ctx.restore()
+}
+
+/**
+ * Always page-sized and drawn in page coordinates, so whatever offset the
+ * context it lands in carries is applied once — when the finished buffer lands
+ * — and never again inside it.
+ */
+function folderPicture(node: BufferStackNode, paint: StackPaint): OffscreenCanvas {
+  const buffer = new OffscreenCanvas(paint.page.w, paint.page.h)
+  drawStack(context2d(buffer), node.children, paint)
+  return buffer
+}
+
+/**
+ * A node drawn as usual and then taken back out wherever its Blend If hides it,
+ * judged against what the context held before it and against its own content —
+ * the pixels without strokes, halo or screentone, as Photoshop judges This Layer.
+ * Text is the exception and is judged as drawn, strokes included.
+ */
+function drawWithBlendIf(
+  ctx: OffscreenCanvasRenderingContext2D,
+  unit: readonly StackNode[],
+  owner: StackNode,
+  blendIf: BlendIfEffect,
+  paint: StackPaint,
+): void {
+  const { width, height } = ctx.canvas
+  const own = context2d(new OffscreenCanvas(width, height))
+  own.setTransform(ctx.getTransform())
+  if (owner.kind === 'raster') {
+    drawRaster(own, { ...owner, entry: { ...owner.entry, effects: [] } }, paint)
+  } else if (owner.kind === 'text') {
+    paint.drawText(own, owner, 'label')
+  } else if (owner.kind === 'buffer') {
+    own.drawImage(folderPicture(owner, paint), 0, 0)
+  }
+  const ownAll = own.getImageData(0, 0, width, height).data
+  const content = alphaBounds(ownAll, width, height)
+  if (content === null) {
+    for (const node of unit) drawNode(ctx, node, paint)
+    return
+  }
+
+  // Only where the node can leave a pixel: its content grown by what its
+  // strokes and halo reach. Reading back the whole page costs as much again
+  // for every pixel it cannot touch.
+  const t = ctx.getTransform()
+  const reach = Math.ceil(marginFor(owner.entry.effects) * Math.hypot(t.a, t.b)) + 2
+  const x = Math.max(0, content.x - reach)
+  const y = Math.max(0, content.y - reach)
+  const w = Math.min(width, content.x + content.w + reach) - x
+  const h = Math.min(height, content.y + content.h + reach) - y
+
+  const before = ctx.getImageData(x, y, w, h)
+  for (const node of unit) drawNode(ctx, node, paint)
+  const out = ctx.getImageData(x, y, w, h)
+  const ownPart = new Uint8ClampedArray(w * h * 4)
+  for (let row = 0; row < h; row++) {
+    const from = ((y + row) * width + x) * 4
+    ownPart.set(ownAll.subarray(from, from + w * 4), row * w * 4)
+  }
+  if (applyBlendIf(out.data, before.data, ownPart, blendIf)) ctx.putImageData(out, x, y)
 }
 
 /**

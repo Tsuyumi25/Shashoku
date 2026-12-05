@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { GroupLayerEntry, RasterLayerEntry, TextLayerEntry } from '@shared/page/types'
 import type { StackNode } from '@shared/page/stack'
+import type { LayerEffect } from '@shared/effects/types'
+import { fullBlendIf } from '@shared/effects/blendIf'
 import { stackSegments } from '@/lib/stackSegments'
 import { DEFAULT_TEXT_STYLE } from '@shared/text-style/types'
 import { blankTranslationBlock } from '@shared/page/schema'
@@ -136,6 +138,37 @@ describe('stackSegments', () => {
     const stroke = { kind: 'stroke', width: 3, color: '#ffffff', position: 'outside' } as const
     const segments = stackSegments([raster('a'), buffer('g', [raster('b')], { effects: [stroke] }), raster('c')])
     expect(segments.map((s) => s.kind)).toEqual(['run', 'picture', 'run'])
+  })
+
+  describe('a node that reads what is under it', () => {
+    const blendIf = (): LayerEffect => {
+      const b = fullBlendIf()
+      b.bands.gray.under = { black: [40, 40], white: [255, 255] }
+      return b
+    }
+    const reading = (id: string): StackNode => {
+      const node = raster(id)
+      node.entry.effects = [blendIf()]
+      return node
+    }
+
+    /** Blend If needs the backdrop's pixels, which an element the browser composites never hands out. */
+    it('draws everything up to it as one picture, and what is above as before', () => {
+      const segments = stackSegments([raster('a'), reading('b'), raster('c'), raster('d')])
+      expect(segments.map((s) => s.kind)).toEqual(['backdrop', 'run'])
+      expect(segments[0].kind === 'backdrop' && segments[0].nodes.map((n) => n.entry.id)).toEqual(['a', 'b'])
+    })
+
+    it('swallows the folder that holds one', () => {
+      const segments = stackSegments([raster('a'), buffer('g', [reading('b')]), raster('c')])
+      expect(segments.map((s) => s.kind)).toEqual(['backdrop', 'run'])
+    })
+
+    it('leaves the page alone while every slider is at its end', () => {
+      const node = raster('b')
+      node.entry.effects = [fullBlendIf()]
+      expect(stackSegments([raster('a'), node]).map((s) => s.kind)).toEqual(['run'])
+    })
   })
 
   describe('with layers held aside', () => {

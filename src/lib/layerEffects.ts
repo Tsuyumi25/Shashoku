@@ -42,7 +42,7 @@ export function effectMargin(strokes: readonly EngineStrokeSpec[]): number {
 }
 
 /** The strokes' margin and then the halo's, which blurs out of what they left. */
-function marginFor(effects: readonly LayerEffect[]): number {
+export function marginFor(effects: readonly LayerEffect[]): number {
   return effectMargin(engineStrokesFor(effects)) + glowReach(glowOf(effects))
 }
 

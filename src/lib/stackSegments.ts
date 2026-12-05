@@ -5,6 +5,7 @@ import type {
   StackNode,
   TextStackNode,
 } from '@shared/page/stack'
+import { activeBlendIf } from '@shared/effects/blendIf'
 import { effectsDraw } from '@/lib/layerEffects'
 
 /** Anything that draws as a bitmap at a place on the page. */
@@ -19,6 +20,12 @@ export type StackSegment =
   | { kind: 'run'; key: string; blendMode: string; nodes: RunStackNode[] }
   | { kind: 'buffer'; key: string; blendMode: string; node: BufferStackNode }
   | { kind: 'picture'; key: string; blendMode: string; node: BufferStackNode }
+  | { kind: 'backdrop'; key: string; blendMode: 'normal'; nodes: StackNode[] }
+
+/** Whether a node, or anything a buffer holds, reads the pixels under it to draw. */
+function readsBackdrop(node: StackNode): boolean {
+  return activeBlendIf(node.entry.effects) !== null || (node.kind === 'buffer' && node.children.some(readsBackdrop))
+}
 
 /**
  * The stack cut into the elements that will draw it.
@@ -52,8 +59,15 @@ export function stackSegments(
   nodes: readonly StackNode[],
   alone: ReadonlySet<string> = new Set(),
 ): StackSegment[] {
-  const out: StackSegment[] = []
-  for (const node of nodes) {
+  // Blend If reads what is under it, and the browser composites that out of
+  // reach — so everything up to the last node that asks becomes one picture
+  // drawn here, and only what lies above it goes back to being elements.
+  const lastReader = nodes.findLastIndex(readsBackdrop)
+  const out: StackSegment[] =
+    lastReader < 0
+      ? []
+      : [{ kind: 'backdrop', key: 'backdrop', blendMode: 'normal', nodes: nodes.slice(0, lastReader + 1) }]
+  for (const node of nodes.slice(lastReader + 1)) {
     if (node.kind === 'buffer') {
       // A box the browser isolates can blend and fade its contents as one, but
       // it has no outline to grow from them: a folder with a stroke or a halo

@@ -1125,6 +1125,30 @@ describe('the effects a node carries', () => {
     const stroked = manifestWith(textEntry({ effects: [STROKE] }))
     expect(serializeDrawnLayers(stroked, FACE)).not.toBe(serializeDrawnLayers(plain, FACE))
   })
+
+  describe('Blend If', () => {
+    const moved = {
+      kind: 'blendIf',
+      bands: { gray: { self: { black: [0, 0], white: [255, 255] }, under: { black: [20, 40], white: [255, 255] } } },
+    }
+
+    it('round trips the bands that moved and reads the rest as at their ends', () => {
+      const read = firstEntry(parseManifest(raw({ ...UPRIGHT, effects: [moved] }), FACE)).effects[0]
+      expect(read).toMatchObject({ kind: 'blendIf', bands: { gray: moved.bands.gray } })
+      expect(read?.kind === 'blendIf' && read.bands.red).toEqual({
+        self: { black: [0, 0], white: [255, 255] },
+        under: { black: [0, 0], white: [255, 255] },
+      })
+      const again = written(manifestWith(textEntry({ effects: [read!] })))
+      expect(JSON.stringify(again)).toContain('"bands":{"gray"')
+      expect(JSON.stringify(again)).not.toContain('"red"')
+    })
+
+    it('refuses points out of order', () => {
+      const crossed = { kind: 'blendIf', bands: { gray: { under: { black: [200, 200], white: [100, 100] } } } }
+      expect(() => parseManifest(raw({ ...UPRIGHT, effects: [crossed] }), FACE)).toThrow(PageParseError)
+    })
+  })
 })
 
 describe('a raster layer carries its own frame', () => {

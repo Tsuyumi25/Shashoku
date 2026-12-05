@@ -1,3 +1,4 @@
+import { copyBlendIf } from './blendIf'
 import type { LayerEffect } from './types'
 
 /**
@@ -6,5 +7,5 @@ import type { LayerEffect } from './types'
  * the first in-place edit change a node nobody was looking at.
  */
 export function cloneEffects(effects: readonly LayerEffect[]): LayerEffect[] {
-  return effects.map((effect) => ({ ...effect }))
+  return effects.map((effect) => (effect.kind === 'blendIf' ? copyBlendIf(effect) : { ...effect }))
 }

@@ -99,7 +99,42 @@ export interface ToneEffect {
 }
 
 
-export type LayerEffect = StrokeEffect | GlowEffect | ToneEffect
+/**
+ * One Blend If slider, on the 0–255 scale: values below the black point or
+ * above the white point are hidden. Each point is a pair, equal unless it has
+ * been split, and a value between the two halves of a split point fades.
+ */
+export interface BlendRange {
+  black: [number, number]
+  white: [number, number]
+}
+
+export interface BlendIfBand {
+  /** Judged by the node's own colour: Photoshop's This Layer. */
+  self: BlendRange
+  /** Judged by the colour beneath it: Photoshop's Underlying Layer. */
+  under: BlendRange
+}
+
+export type BlendIfChannel = 'gray' | 'red' | 'green' | 'blue'
+
+export const BLEND_IF_CHANNELS: readonly BlendIfChannel[] = ['gray', 'red', 'green', 'blue']
+
+/**
+ * Photoshop's Blending Options › Blend If: where the node shows, by how bright
+ * it is and how bright what is under it is. Every band multiplies in.
+ *
+ * ⚠️ Composited like the rest, but unlike them it reads the backdrop, which the
+ * browser does not hand out — the canvas draws everything up to such a node as
+ * one picture to have it.
+ */
+export interface BlendIfEffect {
+  kind: 'blendIf'
+  bands: Record<BlendIfChannel, BlendIfBand>
+}
+
+
+export type LayerEffect = StrokeEffect | GlowEffect | ToneEffect | BlendIfEffect
 
 
 /**

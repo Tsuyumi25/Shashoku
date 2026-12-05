@@ -5,7 +5,8 @@
 <script setup lang="ts">
 import { computed, onMounted, useTemplateRef, watch } from 'vue'
 import { useDevicePixelRatio } from '@vueuse/core'
-import { stackedRasterNodes, type BufferStackNode } from '@shared/page/stack'
+import { stackedRasterNodes, type StackNode } from '@shared/page/stack'
+import type { LayerEffect } from '@shared/effects/types'
 import type { TextLayerEntry } from '@shared/page/types'
 import { useCanvasLabel } from '@/composables/useCanvasLabel'
 import type { LayerBitmaps } from '@/composables/useLayerBitmaps'
@@ -22,20 +23,23 @@ import { useRasterStore } from '@/stores/rasterStore'
 import { useStrokeOverlayStore } from '@/stores/strokeOverlayStore'
 
 /**
- * A folder whose effects are grown from its contents, drawn as the one picture
- * those contents make.
+ * A run of the stack drawn as the one picture it makes: a folder whose effects
+ * are grown from its contents, or everything under a node that reads the
+ * pixels beneath it.
  *
- * Built by `drawStack`, the same code the export runs, so the outline on screen
- * is the outline in the file. What the canvas has and the export does not — a
- * layer under a gesture, a stroke still in the hand — is handed to it, so the
- * outline follows a member while it moves.
+ * Built by `drawStack`, the same code the export runs, so what is on screen is
+ * what is in the file. What the canvas has and the export does not — a layer
+ * under a gesture, a stroke still in the hand — is handed to it, so the picture
+ * follows a member while it moves.
  */
 const props = defineProps<{
-  node: BufferStackNode
+  nodes: readonly StackNode[]
+  /** Grown from the finished picture: a folder's own effects, or none. */
+  effects: readonly LayerEffect[]
   bitmaps: LayerBitmaps
   container: { w: number; h: number }
   view: ViewTransform
-  /** The page's own size, which a folder's buffer is. */
+  /** The page's own size, which the picture's buffer is. */
   page: { w: number; h: number }
   held: ReadonlyMap<string, LayerPlacement>
   /** For each text object, the ones under it its stroke stays off. See `joinedBelow`. */
@@ -50,12 +54,12 @@ const labels = useCanvasLabel()
 
 const canvasEl = useTemplateRef<HTMLCanvasElement>('canvasEl')
 
-const members = computed(() => new Set(stackedRasterNodes(props.node.children).map((n) => n.entry.id)))
+const members = computed(() => new Set(stackedRasterNodes(props.nodes).map((n) => n.entry.id)))
 
 /**
- * The cache. A band costs a distance field over everything the folder covers,
+ * The cache. A band costs a distance field over everything the picture covers,
  * and a repaint happens on every pan and zoom — so only what the picture is
- * made of is tracked here, and a brush on a layer outside the folder is not.
+ * made of is tracked here, and a brush on a layer outside it is not.
  */
 const picture = computed<EffectedLayer>(() => {
   void props.bitmaps.revision.value
@@ -69,7 +73,7 @@ const picture = computed<EffectedLayer>(() => {
 
   const { w, h } = props.page
   const buffer = new OffscreenCanvas(w, h)
-  drawStack(context2d(buffer), props.node.children, {
+  drawStack(context2d(buffer), props.nodes, {
     page: props.page,
     rasters: props.bitmaps,
     liveLayer: (id) => raster.liveLayer(id),
@@ -84,7 +88,7 @@ const picture = computed<EffectedLayer>(() => {
       else paintLabel(ctx, drawn, picture)
     },
   })
-  return pictureWithEffects(buffer, props.node.entry.effects) ?? { canvas: buffer, frame: { x: 0, y: 0, w, h } }
+  return pictureWithEffects(buffer, props.effects) ?? { canvas: buffer, frame: { x: 0, y: 0, w, h } }
 })
 
 function paint() {

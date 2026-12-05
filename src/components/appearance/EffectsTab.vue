@@ -29,6 +29,24 @@
       >
         網點{{ toneState === 'mixed' ? '（部分）' : '' }}
       </button>
+      <button
+        type="button"
+        class="h-6 rounded border px-2"
+        :class="
+          blendIfState === 'off'
+            ? 'border-input text-muted-foreground hover:border-primary hover:text-foreground'
+            : 'border-primary text-foreground'
+        "
+        :aria-pressed="blendIfState === 'on' ? 'true' : blendIfState === 'mixed' ? 'mixed' : 'false'"
+        :title="
+          blendIfState === 'mixed'
+            ? '混合條件：選取裡有的有、有的沒有，按一下全部打開'
+            : '混合條件（Blend If）：依亮度決定哪裡露出來'
+        "
+        @click="toggleBlendIf"
+      >
+        混合條件{{ blendIfState === 'mixed' ? '（部分）' : '' }}
+      </button>
     </div>
 
     <div v-if="glowState !== 'off'" class="grid grid-cols-[auto_1fr_auto] items-center gap-x-2 gap-y-1.5 border-t border-border pt-2">
@@ -73,8 +91,8 @@
       />
       <span class="text-muted-foreground">px</span>
     </div>
-
     <ToneSettings v-if="toneState !== 'off'" :targets="targets" />
+    <BlendIfSettings v-if="blendIfState !== 'off'" :targets="targets" />
   </div>
 </template>
 
@@ -84,6 +102,7 @@ import type { GlowEffect, LayerEffect } from '@shared/effects/types'
 import { DEFAULT_GLOW, DEFAULT_TONE } from '@shared/effects/types'
 import { glowOf, withGlow } from '@shared/effects/glow'
 import { toneOf, withTone } from '@shared/effects/tone'
+import { blendIfOf, fullBlendIf, withBlendIf } from '@shared/effects/blendIf'
 import { BLEND_MODE_ALLOWLIST, PASS_THROUGH } from '@shared/page/types'
 import ColorField from '@/components/ColorField.vue'
 import NumberStepper from '@/components/NumberStepper.vue'
@@ -91,6 +110,7 @@ import type { AppearanceTarget } from '@/lib/appearance'
 import { MIXED_TEXT } from '@/lib/appearanceText'
 import { BLEND_LABELS } from '@/lib/blendLabels'
 import { useEditorStore } from '@/stores/editorStore'
+import BlendIfSettings from './BlendIfSettings.vue'
 import ToneSettings from './ToneSettings.vue'
 
 /**
@@ -155,6 +175,19 @@ function toggleTone() {
   const turnOn = toneState.value !== 'on'
   editor.cmdEditEffectsEach(props.targets, (effects) =>
     withTone(effects, turnOn ? (toneOf(effects) ?? { ...DEFAULT_TONE }) : null),
+  )
+}
+
+const blendIfState = computed<'on' | 'off' | 'mixed'>(() => {
+  const on = props.targets.filter((t) => blendIfOf(t.entry.effects) !== null).length
+  if (on === 0) return 'off'
+  return on === props.targets.length ? 'on' : 'mixed'
+})
+
+function toggleBlendIf() {
+  const turnOn = blendIfState.value !== 'on'
+  editor.cmdEditEffectsEach(props.targets, (effects) =>
+    withBlendIf(effects, turnOn ? (blendIfOf(effects) ?? fullBlendIf()) : null),
   )
 }
 </script>

@@ -10,6 +10,7 @@ import { isOnView } from './units'
 import { engineStrokesFor } from '../effects/stroke'
 import { glowOf, glowReach } from '../effects/glow'
 import { toneOf } from '../effects/tone'
+import { activeBlendIf } from '../effects/blendIf'
 
 /**
  * How a page stacks, answered once.
@@ -81,7 +82,8 @@ function needsBuffer(folder: GroupLayerEntry): boolean {
     folder.opacity !== 1 ||
     engineStrokesFor(folder.effects).length > 0 ||
     glowReach(glowOf(folder.effects)) > 0 ||
-    toneOf(folder.effects) !== null
+    toneOf(folder.effects) !== null ||
+    activeBlendIf(folder.effects) !== null
   )
 }
 

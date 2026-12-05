@@ -11,8 +11,9 @@
       :joined="joined"
     />
     <StackPicture
-      v-else-if="segment.kind === 'picture'"
-      :node="segment.node"
+      v-else-if="segment.kind === 'picture' || segment.kind === 'backdrop'"
+      :nodes="segment.kind === 'picture' ? segment.node.children : segment.nodes"
+      :effects="segment.kind === 'picture' ? segment.node.entry.effects : []"
       :bitmaps="bitmaps"
       :container="container"
       :view="view"
@@ -120,6 +121,9 @@ function asBlendMode(mode: string): CSSProperties['mixBlendMode'] {
 }
 
 function styleFor(segment: StackSegment): CSSProperties {
+  // Drawn by this code with every node's own blending already in it, and
+  // lying at the bottom of the page: nothing is left for CSS to do.
+  if (segment.kind === 'backdrop') return {}
   if (segment.kind === 'run') {
     // Every object's opacity is already drawn in, so only a blend mode is left
     // for CSS to apply — and it applies against the page, which is what a
