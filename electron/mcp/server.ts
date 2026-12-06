@@ -18,7 +18,7 @@ import {
   renderChooseResult,
   renderProposeResult,
   renderSetTagsResult,
-  renderProposeEditsResult,
+  renderThreadWriteResult,
   readOfPage,
   renderTexts,
   renderWithdrawResult,
@@ -32,8 +32,10 @@ import type {
   ChooseParams,
   GetTextsAnswer,
   GetTextsParams,
-  EditOutcome,
-  ProposeEditsParams,
+  CommentParams,
+  ResolveParams,
+  ThreadWriteOutcome,
+  WriteTextsParams,
   ProposeOutcome,
   ProposeParams,
   SetTagsParams,
@@ -98,7 +100,7 @@ const INSTRUCTIONS = [
   "- Tags (標籤) are yours to keep: name what helps the translating — who speaks a line, whether it is dialogue, narration or a sound. The person may change them too; take what they set as the better reading.",
   "- Every write's answer opens with what somebody else changed since you last looked, and a whole get_texts read names those sentences. Take their changes into account before going on.",
   "- Never edit project.json or anything under pages/ yourself: the project's own data changes only through these tools.",
-  "- propose_edits is for words that are wrong — an OCR misreading, a typo — and replaces them outright once the person ticks it; propose_translations is for another way to say it. You hear the verdicts when the person presses 讓 Agent 知道現狀.",
+  "- Words you are sure are wrong (an OCR misreading, a typo), fix with write_texts: they change at once and the block's audit thread keeps what they replaced. A reading you cannot settle goes in a comment, with suggestions. When the person answers, you are woken with a message saying which threads moved.",
 ].join("\n");
 
 /**
@@ -353,30 +355,87 @@ function buildServer(getSource: () => string | undefined, getSession: () => stri
     },
   );
 
+  /** A thread write's round trip: others' changes first, then the call, then the touched sentences as seen. */
+  async function threadWrite(
+    method: "write_texts" | "comment" | "resolve",
+    done: string,
+    params: Omit<WriteTextsParams | CommentParams | ResolveParams, "source" | "session">,
+  ) {
+    const caller = getSource();
+    const session = getSession();
+    if (session === undefined) throw new Error("這個連線沒有 session");
+    const changes = await othersChanges(caller);
+    const result = await askRenderer<WriteResult<ThreadWriteOutcome>>(method, { ...params, source: caller, session });
+    noteSeen(seen, result.pages, caller, false);
+    noteRefs(refs, result.pages);
+    return { content: [{ type: "text" as const, text: (changes ?? "") + renderThreadWriteResult(done, result, caller) }] };
+  }
+
+  const BLOCK_REF =
+    "ref names one block: `p7/s3` for the artwork's words (the `s<n>` get_texts lists under 原文), " +
+    "or a block of lettering as `p7/14` or `p7/14.2`. ";
+
   server.registerTool(
-    "propose_edits",
+    "write_texts",
     {
-      title: "Propose corrections a person ticks before they replace the words",
+      title: "Write over blocks' words, keeping what they replaced",
       description:
-        "Correct wrong words — an OCR misreading, a typo — by address; each waits for the person's tick.\n" +
-        "Unlike propose_translations nothing goes into a drawer: once the person ticks an item, its lines " +
-        "replace the block's words outright, and until then nothing changes. ref names a block of the " +
-        "artwork's words as `p7/s3` (the `s<n>` get_texts lists under 原文), or a block of lettering as " +
-        "`p7/14` or `p7/14.2`, whose words are what it reads as today, a chosen candidate included. " +
+        "Correct wrong words outright — an OCR misreading, a typo you are sure of — by address.\n" +
+        "The words change at once. The block's audit thread keeps the words they replaced and the " +
+        "words you wrote as two versions, so the person can take either back. Lettering is written " +
+        "where it reads from today, a chosen candidate included. Not for a reading you are unsure " +
+        "of: leave that as a comment with suggestions. " +
+        BLOCK_REF +
         GRAMMAR +
-        " An item is refused unless this session was shown the sentence holding that block as it stands " +
-        "now, through get_texts or a write's reply: read it again and resend. lines is the block's whole " +
-        "new text, one entry per rendered line, in the same markup get_texts shows; reason is one short " +
-        "line the person reads beside the change. A second item for a block you already have waiting " +
-        "replaces it. The verdicts reach you when the person presses 讓 Agent 知道現狀.",
+        " An item is refused unless this session was shown the sentence holding that block as it " +
+        "stands now, through get_texts or a write's reply: read it again and resend. lines is the " +
+        "block's whole new text, one entry per rendered line, in the markup get_texts shows. Replies " +
+        "with each touched sentence, its threads included.",
+      inputSchema: {
+        face: z.string().optional(),
+        items: z.array(z.object({ ref: z.string(), lines: z.array(z.string()).min(1) })).min(1),
+      },
+    },
+    async ({ face, items }) => {
+      try {
+        // Taken before othersChanges marks everything seen: these words were
+        // written against what the session had been shown until now.
+        const sent = items.map((i) => ({
+          ref: i.ref,
+          lines: i.lines,
+          seen: seenIdsFor(refs, i.ref),
+          read: readOfPage(seen, i.ref.split("/")[0]),
+        }));
+        return await threadWrite("write_texts", "寫入", { face, items: sent });
+      } catch (err) {
+        return toolError(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "comment",
+    {
+      title: "Leave a note on blocks' audit threads",
+      description:
+        "Say something about a block's words on its audit thread, with suggestions when you have them.\n" +
+        "For what you cannot settle yourself: a reading that needs the artwork to decide, noise you " +
+        "cannot place, a reply to the person. The person sees it pinned to the block and can take a " +
+        "suggestion with one click. " +
+        BLOCK_REF +
+        GRAMMAR +
+        " text is the note; suggestions is any number of whole texts the block could read as " +
+        "instead, each one entry per rendered line in get_texts' markup — none when you only have a " +
+        "question. A thread is open while a note follows its last resolve. Replies with each touched " +
+        "sentence, its threads included.",
       inputSchema: {
         face: z.string().optional(),
         items: z
           .array(
             z.object({
               ref: z.string(),
-              lines: z.array(z.string()).min(1),
-              reason: z.string().optional(),
+              text: z.string().min(1),
+              suggestions: z.array(z.array(z.string()).min(1)).optional(),
             }),
           )
           .min(1),
@@ -384,26 +443,33 @@ function buildServer(getSource: () => string | undefined, getSession: () => stri
     },
     async ({ face, items }) => {
       try {
-        const caller = getSource();
-        const session = getSession();
-        if (session === undefined) throw new Error("這個連線沒有 session，無法送審");
-        // Taken before othersChanges, which marks everything as seen: an edit
-        // written before this reply was read was written against the old words.
-        const sent = items.map((i) => ({
-          ref: i.ref,
-          lines: i.lines,
-          reason: i.reason,
-          seen: seenIdsFor(refs, i.ref),
-          read: readOfPage(seen, i.ref.split("/")[0]),
-        }));
-        const changes = await othersChanges(caller);
-        const outcomes = await askRenderer<EditOutcome[]>("propose_edits", {
-          face,
-          items: sent,
-          source: caller,
-          session,
-        } satisfies ProposeEditsParams);
-        return { content: [{ type: "text", text: (changes ?? "") + renderProposeEditsResult(outcomes) }] };
+        const sent = items.map((i) => ({ ...i, seen: seenIdsFor(refs, i.ref) }));
+        return await threadWrite("comment", "留言", { face, items: sent });
+      } catch (err) {
+        return toolError(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "resolve",
+    {
+      title: "Resolve blocks' audit threads",
+      description:
+        "Close open audit threads, by block address, once what they asked is settled.\n" +
+        BLOCK_REF +
+        GRAMMAR +
+        " A block with no open thread is refused. A later note opens the thread again. Replies with " +
+        "each touched sentence, its threads included.",
+      inputSchema: {
+        face: z.string().optional(),
+        items: z.array(z.object({ ref: z.string() })).min(1),
+      },
+    },
+    async ({ face, items }) => {
+      try {
+        const sent = items.map((i) => ({ ref: i.ref, seen: seenIdsFor(refs, i.ref) }));
+        return await threadWrite("resolve", "結案", { face, items: sent });
       } catch (err) {
         return toolError(err);
       }

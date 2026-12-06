@@ -19,8 +19,8 @@ export const CHANNELS = {
   writePage: "shashoku:write-page",
   deleteLayerParts: "shashoku:delete-layer-parts",
   writeProjectMeta: "shashoku:write-project-meta",
-  readEdits: "shashoku:read-edits",
-  writeEdits: "shashoku:write-edits",
+  readThreads: "shashoku:read-threads",
+  writeThreads: "shashoku:write-threads",
   writeExport: "shashoku:write-export",
   openExportFolder: "shashoku:open-export-folder",
   openProjectFolder: "shashoku:open-project-folder",
@@ -131,9 +131,9 @@ export interface ShashokuApi {
    */
   deleteLayerParts(pageDir: string, filenames: string[]): Promise<void>;
   writeProjectMeta(shashokuDir: string, projectMetaRaw: string): Promise<void>;
-  /** Raw `edits.json`; null when the project has none. */
-  readEdits(shashokuDir: string): Promise<string | null>;
-  writeEdits(shashokuDir: string, raw: string): Promise<void>;
+  /** Raw `threads.json`; null when the project has none. */
+  readThreads(shashokuDir: string): Promise<string | null>;
+  writeThreads(shashokuDir: string, raw: string): Promise<void>;
   /** One delivered page, into `<rootPath>/export/<profileFolder>/`. */
   writeExport(
     rootPath: string,

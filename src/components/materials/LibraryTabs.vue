@@ -26,6 +26,7 @@ import { useLeftColumn, type ColumnView } from '@/composables/useLeftColumn'
 const TABS: { view: ColumnView; label: string; title: string }[] = [
   { view: 'materials', label: '素材', title: '這一話自己的文字物件，照一種排法分堆' },
   { view: 'font', label: '字型', title: '字型' },
+  { view: 'audit', label: '審計', title: '每一塊的審計串：留言、建議與存下的版本' },
 ]
 
 const column = useLeftColumn()

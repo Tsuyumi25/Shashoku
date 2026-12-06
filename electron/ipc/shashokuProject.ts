@@ -18,8 +18,8 @@ import {
   scanWorkspaces,
   writeExport,
   writePage,
-  readEdits,
-  writeEdits,
+  readThreads,
+  writeThreads,
   writeProjectMeta,
 } from "../lib/projectFs";
 
@@ -87,9 +87,9 @@ export function registerShashokuProjectHandlers(): void {
   ipcMain.handle(CHANNELS.writeProjectMeta, (_e, shashokuDir: string, metaRaw: string) =>
     writeProjectMeta(shashokuDir, metaRaw),
   );
-  ipcMain.handle(CHANNELS.readEdits, (_e, shashokuDir: string) => readEdits(shashokuDir));
-  ipcMain.handle(CHANNELS.writeEdits, (_e, shashokuDir: string, raw: string) =>
-    writeEdits(shashokuDir, raw),
+  ipcMain.handle(CHANNELS.readThreads, (_e, shashokuDir: string) => readThreads(shashokuDir));
+  ipcMain.handle(CHANNELS.writeThreads, (_e, shashokuDir: string, raw: string) =>
+    writeThreads(shashokuDir, raw),
   );
   ipcMain.handle(
     CHANNELS.writeExport,

@@ -37,7 +37,7 @@ import {
   serializeProjectJson,
 } from "@shared/project/schema";
 import { pageDirName, reconcilePages } from "@shared/project/pages";
-import { EDITS_FILENAME } from "@shared/edits/edits";
+import { THREADS_FILENAME } from "@shared/threads/threads";
 import {
   RETOUCH_LAYER_NAME,
   baseMapLayer,
@@ -604,17 +604,17 @@ export async function writeProjectMeta(
   await writeFileAtomic(join(shashokuDir, PROJECT_JSON_FILENAME), projectMetaRaw);
 }
 
-export async function readEdits(shashokuDir: string): Promise<string | null> {
+export async function readThreads(shashokuDir: string): Promise<string | null> {
   try {
-    return await readFile(join(shashokuDir, EDITS_FILENAME), "utf8");
+    return await readFile(join(shashokuDir, THREADS_FILENAME), "utf8");
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw err;
   }
 }
 
-export async function writeEdits(shashokuDir: string, raw: string): Promise<void> {
-  await writeFileAtomic(join(shashokuDir, EDITS_FILENAME), raw);
+export async function writeThreads(shashokuDir: string, raw: string): Promise<void> {
+  await writeFileAtomic(join(shashokuDir, THREADS_FILENAME), raw);
 }
 
 /**

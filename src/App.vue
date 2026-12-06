@@ -36,6 +36,7 @@
               <FontPickerOverlay />
             </div>
             <ObjectShelf v-if="column.shown.value === 'materials'" class="min-h-0 flex-1" />
+            <AuditPanel v-if="column.shown.value === 'audit'" class="min-h-0 flex-1" />
           </div>
           <LibrarySidebar v-show="ui.view === 'library'" @dragover="drop.onDragOver" @drop="drop.onDrop" />
           <FontLibrarySidebar v-if="ui.view === 'fonts'" />
@@ -104,6 +105,7 @@ import ExportPanel from '@/components/ExportPanel.vue'
 import ExportPreview from '@/components/ExportPreview.vue'
 import LibraryTabs from '@/components/materials/LibraryTabs.vue'
 import ObjectShelf from '@/components/materials/ObjectShelf.vue'
+import AuditPanel from '@/components/AuditPanel.vue'
 import FontPickerOverlay from '@/components/FontPickerOverlay.vue'
 import FontLibraryList from '@/components/fontLibrary/FontLibraryList.vue'
 import FontLibrarySidebar from '@/components/fontLibrary/FontLibrarySidebar.vue'

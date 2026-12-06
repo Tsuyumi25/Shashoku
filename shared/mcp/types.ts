@@ -1,4 +1,5 @@
 import type { PageBadge } from "../ipc/channels";
+import type { ThreadAuthor, VersionOrigin } from "../threads/threads";
 
 /**
  * The main process hosts the MCP endpoint but the data model lives in the
@@ -12,7 +13,9 @@ export type McpQueryMethod =
   | "choose_translation"
   | "withdraw_translation"
   | "set_tags"
-  | "propose_edits";
+  | "write_texts"
+  | "comment"
+  | "resolve";
 
 export interface McpQuery {
   id: string;
@@ -69,6 +72,28 @@ export interface SentenceTexts {
   blocks: BlockTexts[];
   /** What the sentence means, as the artwork's blocks are tagged. */
   tags: string[];
+  /** The audit threads on this sentence's blocks, artwork's and lettering's alike. */
+  threads?: ThreadView[];
+}
+
+export interface ThreadEntryView {
+  kind: "note" | "version" | "resolve";
+  who: ThreadAuthor;
+  source?: string;
+  /** A note's words. */
+  text?: string;
+  /** A note's suggestions, each a whole text for the block. */
+  suggestions?: string[];
+  /** A version's whole text. */
+  version?: string;
+  origin?: VersionOrigin;
+}
+
+export interface ThreadView {
+  /** The block it hangs on as the sentence lists it: `s3` for the artwork's words, `14.2` for lettering. */
+  ref: string;
+  open: boolean;
+  entries: ThreadEntryView[];
 }
 
 /** One face's reading of a page: its number, its name as the person set it, its sentences. */
@@ -174,26 +199,42 @@ export type SetTagsOutcome =
   | { ref: string; ok: true; tags: string[] }
   | { ref: string; ok: false; reason: string };
 
-export interface EditItem extends WriteRef {
+/** How this session last saw each sentence of a page, by face id and sentence number, rendered as get_texts shows it. */
+export type ReadSentences = Record<string, Record<number, string>>;
+
+export interface WriteTextItem extends WriteRef {
   lines: string[];
-  reason?: string;
-  /**
-   * How this session last saw each sentence of the item's page, by face id and
-   * sentence number, rendered as get_texts shows it. An edit is only taken for
-   * words the agent was shown as they stand now.
-   */
-  read: Record<string, Record<number, string>>;
+  /** Words are only written over what the agent was shown as it stands now. */
+  read: ReadSentences;
 }
 
-export interface ProposeEditsParams {
+export interface CommentItem extends WriteRef {
+  text: string;
+  /** Whole texts the block could read as instead, each one line per entry. */
+  suggestions?: string[][];
+}
+
+/** Who is writing to a thread: the client and the MCP session, both stamped by the server. */
+interface ThreadWriter {
   face?: string;
-  items: EditItem[];
   source?: string;
   session: string;
 }
 
-export type EditOutcome =
-  | { ref: string; ok: true; replaced: boolean }
+export interface WriteTextsParams extends ThreadWriter {
+  items: WriteTextItem[];
+}
+
+export interface CommentParams extends ThreadWriter {
+  items: CommentItem[];
+}
+
+export interface ResolveParams extends ThreadWriter {
+  items: WriteRef[];
+}
+
+export type ThreadWriteOutcome =
+  | { ref: string; ok: true }
   | { ref: string; ok: false; reason: string };
 
 /** A registry entry a `set_tags` call created or recoloured. */

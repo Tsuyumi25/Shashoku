@@ -21,7 +21,9 @@ import type {
   PageTexts,
   SentenceTexts,
   TranslationCandidateView,
+  ThreadView,
 } from '@shared/mcp/types'
+import { isOpen, type Thread } from '@shared/threads/threads'
 import { formatRef, type TextRef } from '@shared/mcp/refs'
 import type { ProjectFile } from '@/types/project'
 
@@ -55,12 +57,25 @@ function refsOfBlock(
  * would send them back without the tags around them, and the person's sizing
  * and colouring of that line would be gone the moment it was picked.
  */
-export function textsOfUnit(pageId: string, page: FacePage, unit: TranslationUnit): SentenceTexts {
+export function textsOfUnit(
+  pageId: string,
+  page: FacePage,
+  unit: TranslationUnit,
+  threads: ThreadsByBlock = NO_THREADS,
+): SentenceTexts {
   const blocks = translationBlocksOf(page, unit)
+  const sources = sourceBlocksOf(page, unit)
+  const hung = [
+    ...sources.map((b) => ({ id: b.id, ref: `s${b.no!}` })),
+    ...blocks.map((b) => ({ id: b.id, ref: blocks.length === 1 ? `${unit.no!}` : `${unit.no!}.${b.no!}` })),
+  ].flatMap(({ id, ref }) => {
+    const thread = threads.get(id)
+    return thread && thread.entries.length > 0 ? [viewOf(thread, ref)] : []
+  })
   return {
     id: unit.id,
     no: unit.no!,
-    sources: sourceBlocksOf(page, unit).map((b) => ({ no: b.no!, text: shownCodeOf(b) })),
+    sources: sources.map((b) => ({ no: b.no!, text: shownCodeOf(b) })),
     translation: projectionCodeOf(page, unit, 'translation'),
     blocks: blocks.map((block) => ({
       id: block.id,
@@ -70,6 +85,24 @@ export function textsOfUnit(pageId: string, page: FacePage, unit: TranslationUni
       candidates: drawerOf(block),
     })),
     tags: tagsOfUnit(page, unit),
+    ...(hung.length > 0 ? { threads: hung } : {}),
+  }
+}
+
+export type ThreadsByBlock = ReadonlyMap<string, Thread>
+
+const NO_THREADS: ThreadsByBlock = new Map()
+
+function viewOf(thread: Thread, ref: string): ThreadView {
+  return {
+    ref,
+    open: isOpen(thread),
+    entries: thread.entries.map((e) => {
+      const base = { kind: e.kind, who: e.who, ...(e.source ? { source: e.source } : {}) }
+      if (e.kind === 'note') return { ...base, text: e.text, suggestions: e.suggestions.map((s) => s.join('\n')) }
+      if (e.kind === 'version') return { ...base, version: e.lines.join('\n'), origin: e.origin }
+      return base
+    }),
   }
 }
 
@@ -77,6 +110,7 @@ export function textsOfFace(
   pageId: string,
   manifest: ManifestJson,
   face: TranslationFace,
+  threads: ThreadsByBlock = NO_THREADS,
 ): FaceTexts {
   const page = facePage(manifest, face.id)
   const rows = unitsAlongLines(page)
@@ -85,7 +119,7 @@ export function textsOfFace(
     faceId: face.id,
     faceNo: face.no,
     name: face.name,
-    sentences: rows.map((row) => textsOfUnit(pageId, page, row.unit)),
+    sentences: rows.map((row) => textsOfUnit(pageId, page, row.unit, threads)),
     edges: rows.flatMap((row) => row.parents.map((from) => ({ from: noOf.get(from)!, to: row.unit.no! }))),
   }
 }
@@ -100,6 +134,7 @@ export function collectTexts(
   faces: readonly TranslationFace[],
   pageIds?: readonly string[],
   faceId?: string,
+  threads: ThreadsByBlock = NO_THREADS,
 ): PageTexts[] {
   const wanted = pageIds === undefined ? null : new Set(pageIds)
   const listed = faceId === undefined ? faces : faces.filter((f) => f.id === faceId)
@@ -109,7 +144,7 @@ export function collectTexts(
     const head = { pageId: file.pageId, no: index + 1, name: file.page.name, badge: file.badge }
     out.push({
       ...head,
-      faces: file.badge === 'ok' ? listed.map((f) => textsOfFace(file.pageId, file.page, f)) : [],
+      faces: file.badge === 'ok' ? listed.map((f) => textsOfFace(file.pageId, file.page, f, threads)) : [],
     })
   })
   return out

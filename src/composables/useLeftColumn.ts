@@ -5,7 +5,7 @@ import { ref } from 'vue'
  * the fonts. Which of them is open is asked for from the canvas as often as
  * from the column itself, so the answer lives here rather than in either.
  */
-export type ColumnView = 'materials' | 'font'
+export type ColumnView = 'materials' | 'font' | 'audit'
 
 const shown = ref<ColumnView>('font')
 

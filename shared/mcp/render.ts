@@ -1,7 +1,8 @@
 import type {
   BlockTexts,
   ChooseOutcome,
-  EditOutcome,
+  ThreadView,
+  ThreadWriteOutcome,
   FaceTexts,
   PageTexts,
   ProposeOutcome,
@@ -12,6 +13,7 @@ import type {
   WriteResult,
 } from "./types";
 import { formatRef, withoutFace } from "./refs";
+import { letterOf } from "../page/numbers";
 import { plainOf } from "../page/markup";
 
 /**
@@ -67,7 +69,29 @@ export function renderSentence(sentence: SentenceTexts, caller?: string): string
   } else {
     for (const block of sentence.blocks) out.push(blockLine(sentence, block, caller));
   }
+  for (const thread of sentence.threads ?? []) out.push(...threadLines(thread, caller));
   return out.join("\n");
+}
+
+function writerOf(who: "agent" | "human", source: string | undefined, caller: string | undefined): string {
+  if (who === "human") return "（human）";
+  return caller !== undefined && source === caller ? "（你）" : "（AI）";
+}
+
+const ORIGIN = { write: "寫入的版本", "before-write": "寫入前的版本", kept: "存下的版本" } as const;
+
+function threadLines(thread: ThreadView, caller: string | undefined): string[] {
+  const out = [`${INDENT}串 ${thread.ref}（${thread.open ? "未結" : "已結"}）`];
+  for (const e of thread.entries) {
+    const by = writerOf(e.who, e.source, caller);
+    if (e.kind === "resolve") out.push(`${INDENT}${INDENT}結案${by}`);
+    else if (e.kind === "version") out.push(`${INDENT}${INDENT}${ORIGIN[e.origin!]}${by}「${flat(e.version!)}」`);
+    else {
+      const suggestions = (e.suggestions ?? []).map((s, i) => `${letterOf(i + 1)}「${flat(s)}」`).join(" ");
+      out.push(`${INDENT}${INDENT}留言${by} ${flat(e.text!)}${suggestions ? `  建議 ${suggestions}` : ""}`);
+    }
+  }
+  return out;
 }
 
 function headOf(page: PageTexts): string {
@@ -497,14 +521,11 @@ export function renderWithdrawResult(result: WriteResult<WithdrawOutcome>, calle
   return withStates(out, result.pages, caller);
 }
 
-export function renderProposeEditsResult(outcomes: readonly EditOutcome[]): string {
-  const taken = outcomes.filter((o) => o.ok);
-  const out: string[] = [`送審 ${taken.length} 則，拒絕 ${outcomes.length - taken.length} 則`];
-  for (const o of outcomes) {
-    out.push(o.ok ? `${o.ref} 等待審核` + (o.replaced ? "（取代了你先前送審的那則）" : "") : `${o.ref} ✗ ${o.reason}`);
-  }
-  if (taken.length > 0) out.push("", "原文與譯文都還沒變；對方按下「讓 Agent 知道現狀」時你會收到審核結果。");
-  return out.join("\n");
+export function renderThreadWriteResult(done: string, result: WriteResult<ThreadWriteOutcome>, caller?: string): string {
+  const taken = result.outcomes.filter((o) => o.ok);
+  const out: string[] = [`${done} ${taken.length} 則，拒絕 ${result.outcomes.length - taken.length} 則`];
+  for (const o of result.outcomes) if (!o.ok) out.push(`${o.ref} ✗ ${o.reason}`);
+  return withStates(out, result.pages, caller);
 }
 
 /** How this session last saw each sentence of one page, by face and sentence number. */

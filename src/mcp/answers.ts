@@ -1,7 +1,8 @@
 import type {
-  EditItem,
-  EditOutcome,
-  ProposeEditsParams,
+  CommentParams,
+  ResolveParams,
+  ThreadWriteOutcome,
+  WriteTextsParams,
   ChooseOutcome,
   ChooseParams,
   GetTextsAnswer,
@@ -27,9 +28,10 @@ import type { TextLayerEntry } from '@shared/page/types'
 import { blocksOnSide, facePage, shownCodeOf, sourceBlocksOf } from '@shared/page/units'
 import type { TranslationFace } from '@shared/project/types'
 import { normalizeTagSet, tagNameRefusal } from '@shared/tags/set'
-import { useEditStore } from '@/stores/editStore'
+import { isOpen } from '@shared/threads/threads'
+import { useThreadStore } from '@/stores/threadStore'
 import { useProjectStore } from '@/stores/projectStore'
-import { addressOf, collectTexts, resolveRef, textsOfUnit, type RefPlace } from './collect'
+import { addressOf, collectTexts, resolveRef, textsOfUnit, type RefPlace, type ThreadsByBlock } from './collect'
 import { planProposal } from './propose'
 import { planWithdraw } from './withdraw'
 
@@ -190,6 +192,7 @@ function statesOf(
   face: TranslationFace,
   places: readonly SentencePlace[],
 ): PageTexts[] {
+  const threads = useThreadStore().byBlock
   const pages = new Map<string, PageTexts>()
   const done = new Set<string>()
   for (const place of places) {
@@ -210,7 +213,7 @@ function statesOf(
       }
       pages.set(place.pageId, page)
     }
-    page.faces[0].sentences.push(textsOfUnit(place.pageId, place.page, place.unit))
+    page.faces[0].sentences.push(textsOfUnit(place.pageId, place.page, place.unit, threads))
   }
   return [...pages.values()]
 }
@@ -275,65 +278,113 @@ async function withdrawTranslation(params: WithdrawParams): Promise<WriteResult<
   return { outcomes, pages: statesOf(project, face, touched) }
 }
 
-interface EditTarget {
+interface BlockTarget {
   pageId: string
   block: TextLayerEntry
   /** Each face's sentence holding the block, rendered as the agent is shown it. */
   sentences: { faceId: string; no: number; rendered: string }[]
+  /** The call face's sentence holding it, which is what the reply shows. */
+  places: SentencePlace[]
 }
 
-function editTargetOf(project: Project, callFace: TranslationFace, item: EditItem, caller: string | undefined): EditTarget | string {
+/** The block a thread write names: `p7/s3` for the artwork's words, a lettering address otherwise. */
+function blockTargetOf(
+  project: Project,
+  callFace: TranslationFace,
+  item: WriteRef,
+  tool: string,
+  threads: ThreadsByBlock,
+  caller: string | undefined,
+): BlockTarget | string {
   const source = parseSourceRef(item.ref)
   if (source === null) {
-    const place = placeOf(project, callFace, item, 'block', 'propose_edits')
+    const place = placeOf(project, callFace, item, 'block', tool)
     if (typeof place === 'string') return place
-    const rendered = renderSentence(textsOfUnit(place.pageId, place.page, place.unit), caller)
-    return { pageId: place.pageId, block: place.block, sentences: [{ faceId: place.face, no: place.unit.no!, rendered }] }
+    const rendered = renderSentence(textsOfUnit(place.pageId, place.page, place.unit, threads), caller)
+    return {
+      pageId: place.pageId,
+      block: place.block,
+      sentences: [{ faceId: place.face, no: place.unit.no!, rendered }],
+      places: [place],
+    }
   }
   const file = project.files.find((f) => f.pageId === source.pageId)
   if (!file) return `沒有 ${source.pageId} 這一頁`
   if (file.badge !== 'ok') return `${source.pageId} 是 ${file.badge}，拒絕寫入`
   const block = blocksOnSide(faceTree(file.page, callFace.id), 'source', callFace.id).find((b) => b.no === source.source)
   if (!block) return `${source.pageId} 沒有原文方塊 s${source.source}`
-  const sentences = project.faces.flatMap((face) => {
+  const sentences: BlockTarget['sentences'] = []
+  const places: SentencePlace[] = []
+  for (const face of project.faces) {
     const page = facePage(file.page, face.id)
     const unit = page.units.find((u) => sourceBlocksOf(page, u).some((b) => b.id === block.id))
-    if (!unit) return []
-    return [{ faceId: face.id, no: unit.no!, rendered: renderSentence(textsOfUnit(file.pageId, page, unit), caller) }]
-  })
-  return { pageId: file.pageId, block, sentences }
+    if (!unit) continue
+    sentences.push({ faceId: face.id, no: unit.no!, rendered: renderSentence(textsOfUnit(file.pageId, page, unit, threads), caller) })
+    if (face.id === callFace.id) places.push({ pageId: file.pageId, page, unit })
+  }
+  return { pageId: file.pageId, block, sentences, places }
 }
 
-async function proposeEdits(params: ProposeEditsParams): Promise<EditOutcome[]> {
+async function writeTexts(params: WriteTextsParams): Promise<WriteResult<ThreadWriteOutcome>> {
   const project = openProject()
   const face = faceOf(project, params.face)
-  const edits = useEditStore()
-  const outcomes = params.items.map((item): EditOutcome => {
-    const refuse = (reason: string): EditOutcome => ({ ref: item.ref, ok: false, reason })
-    const target = editTargetOf(project, face, item, params.source)
+  const threads = useThreadStore()
+  const who = { source: params.source, session: params.session }
+  const touched: SentencePlace[] = []
+  const outcomes = params.items.map((item): ThreadWriteOutcome => {
+    const refuse = (reason: string): ThreadWriteOutcome => ({ ref: item.ref, ok: false, reason })
+    const target = blockTargetOf(project, face, item, 'write_texts', threads.byBlock, params.source)
     if (typeof target === 'string') return refuse(target)
     const read = target.sentences.filter((s) => item.read[s.faceId]?.[s.no] !== undefined)
     if (read.length === 0) return refuse(`${item.ref} 所在的句子你還沒讀過——先用 get_texts 讀這一頁`)
     if (!read.some((s) => item.read[s.faceId][s.no] === s.rendered)) {
-      return refuse(`${item.ref} 所在的句子在你上次讀過之後被改過——重讀後再送`)
+      return refuse(`${item.ref} 所在的句子在你上次讀過之後被改過——重讀後再寫`)
     }
-    const base = shownCodeOf(target.block).split('\n')
-    if (base.join('\n') === item.lines.join('\n')) return refuse(`${item.ref} 跟現在的字一模一樣`)
-    const replaced = edits.propose({
-      ref: item.ref,
-      pageId: target.pageId,
-      blockId: target.block.id,
-      side: target.block.side,
-      base,
-      proposed: [...item.lines],
-      ...(item.reason ? { reason: item.reason } : {}),
-      ...(params.source ? { source: params.source } : {}),
-      session: params.session,
-    })
-    return { ref: item.ref, ok: true, replaced }
+    if (shownCodeOf(target.block) === item.lines.join('\n')) return refuse(`${item.ref} 跟現在的字一模一樣`)
+    threads.agentWrite(target.pageId, target.block, item.lines, who)
+    touched.push(...target.places)
+    return { ref: item.ref, ok: true }
   })
-  await edits.save()
-  return outcomes
+  await project.flush()
+  await threads.save()
+  return { outcomes, pages: statesOf(project, face, touched) }
+}
+
+async function comment(params: CommentParams): Promise<WriteResult<ThreadWriteOutcome>> {
+  const project = openProject()
+  const face = faceOf(project, params.face)
+  const threads = useThreadStore()
+  const who = { source: params.source, session: params.session }
+  const touched: SentencePlace[] = []
+  const outcomes = params.items.map((item): ThreadWriteOutcome => {
+    if (item.text.trim() === '') return { ref: item.ref, ok: false, reason: '留言是空的' }
+    const target = blockTargetOf(project, face, item, 'comment', threads.byBlock, params.source)
+    if (typeof target === 'string') return { ref: item.ref, ok: false, reason: target }
+    threads.agentComment(target.pageId, target.block, item.text, item.suggestions ?? [], who)
+    touched.push(...target.places)
+    return { ref: item.ref, ok: true }
+  })
+  await threads.save()
+  return { outcomes, pages: statesOf(project, face, touched) }
+}
+
+async function resolveThreads(params: ResolveParams): Promise<WriteResult<ThreadWriteOutcome>> {
+  const project = openProject()
+  const face = faceOf(project, params.face)
+  const threads = useThreadStore()
+  const who = { source: params.source, session: params.session }
+  const touched: SentencePlace[] = []
+  const outcomes = params.items.map((item): ThreadWriteOutcome => {
+    const target = blockTargetOf(project, face, item, 'resolve', threads.byBlock, params.source)
+    if (typeof target === 'string') return { ref: item.ref, ok: false, reason: target }
+    const thread = threads.byBlock.get(target.block.id)
+    if (!thread || !isOpen(thread)) return { ref: item.ref, ok: false, reason: `${item.ref} 沒有未結的串` }
+    threads.agentResolve(thread, who)
+    touched.push(...target.places)
+    return { ref: item.ref, ok: true }
+  })
+  await threads.save()
+  return { outcomes, pages: statesOf(project, face, touched) }
 }
 
 /** Registers every name the call used that the registry lacks, and applies the colours it gave. */
@@ -401,7 +452,7 @@ function sharingArtwork(project: Project, face: TranslationFace, places: readonl
           faceId: f.id,
           faceNo: f.no,
           name: f.name,
-          sentences: units.map((u) => textsOfUnit(pageId, page, u)),
+          sentences: units.map((u) => textsOfUnit(pageId, page, u, useThreadStore().byBlock)),
           edges: [],
         }
       })
@@ -421,7 +472,7 @@ export async function answer(query: McpQuery): Promise<unknown> {
       return {
         folder: project.folderPath!,
         notes: `${project.shashokuDir}/notes`,
-        pages: collectTexts(project.files, project.faces, params?.pageIds, face),
+        pages: collectTexts(project.files, project.faces, params?.pageIds, face, useThreadStore().byBlock),
       } satisfies GetTextsAnswer
     }
     case 'propose_translations': {
@@ -436,8 +487,14 @@ export async function answer(query: McpQuery): Promise<unknown> {
     case 'set_tags': {
       return setTags(query.params as SetTagsParams)
     }
-    case 'propose_edits': {
-      return proposeEdits(query.params as ProposeEditsParams)
+    case 'write_texts': {
+      return writeTexts(query.params as WriteTextsParams)
+    }
+    case 'comment': {
+      return comment(query.params as CommentParams)
+    }
+    case 'resolve': {
+      return resolveThreads(query.params as ResolveParams)
     }
   }
 }

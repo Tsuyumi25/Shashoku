@@ -20,10 +20,11 @@ import type {
 } from '@shared/page/types'
 import type { TranslationFace } from '@shared/project/types'
 import type { ProjectFile } from '@/types/project'
-import { useEditStore } from '@/stores/editStore'
+import { useThreadStore } from '@/stores/threadStore'
 import type {
-  EditOutcome,
-  ProposeEditsParams,
+  CommentParams,
+  ThreadWriteOutcome,
+  WriteTextsParams,
   ChooseOutcome,
   ChooseParams,
   GetTextsAnswer,
@@ -148,7 +149,7 @@ describe('answer — the orchestration the bridge drives', () => {
     setActivePinia(createPinia())
     writePage.mockClear()
     writeProjectMeta.mockClear()
-    vi.stubGlobal('window', { api: { writePage, writeProjectMeta } })
+    vi.stubGlobal('window', { api: { writePage, writeProjectMeta, readThreads: async () => null, writeThreads: async () => {} } })
   })
   afterEach(() => vi.unstubAllGlobals())
 
@@ -573,13 +574,13 @@ describe('answer — the orchestration the bridge drives', () => {
   })
 })
 
-describe('propose_edits — corrections that wait for a person', () => {
-  const writeEdits = vi.fn(async () => {})
+describe('audit threads — writes agents make and notes people answer', () => {
+  const writeThreads = vi.fn(async () => {})
 
   beforeEach(() => {
     setActivePinia(createPinia())
-    writeEdits.mockClear()
-    vi.stubGlobal('window', { api: { writePage, writeProjectMeta, readEdits: vi.fn(async () => null), writeEdits } })
+    writeThreads.mockClear()
+    vi.stubGlobal('window', { api: { writePage, writeProjectMeta, readThreads: async () => null, writeThreads } })
   })
   afterEach(() => vi.unstubAllGlobals())
 
@@ -589,29 +590,32 @@ describe('propose_edits — corrections that wait for a person', () => {
 
   const read = async () => ((await answer({ id: 'q', method: 'get_texts' })) as GetTextsAnswer).pages
 
-  function edit(items: { ref: string; lines: string[] }[], seen: SeenTexts) {
+  function write(items: { ref: string; lines: string[] }[], seen: SeenTexts) {
     return answer({
       id: 'q',
-      method: 'propose_edits',
+      method: 'write_texts',
       params: {
         items: items.map((i) => ({ ...i, read: readOfPage(seen, PAGE_ID) })),
         source: CLIENT,
         session: 'session-1',
-      } satisfies ProposeEditsParams,
-    }) as Promise<EditOutcome[]>
+      } satisfies WriteTextsParams,
+    }) as Promise<WriteResult<ThreadWriteOutcome>>
   }
 
-  it('takes nothing for a sentence the session has not read, and holds it unapplied once read', async () => {
+  it('writes nothing over a sentence the session has not read, and writes at once once it has', async () => {
     const project = useProjectStore()
     openBalloon(project)
     const seen: SeenTexts = new Map()
-    expect((await edit([{ ref: 'p1/s1', lines: ['しゃべる'] }], seen))[0].ok).toBe(false)
+    expect((await write([{ ref: 'p1/s1', lines: ['しゃべる'] }], seen)).outcomes[0].ok).toBe(false)
 
     noteSeen(seen, await read(), CLIENT, true)
-    expect(await edit([{ ref: 'p1/s1', lines: ['しゃべる'] }], seen)).toEqual([{ ref: 'p1/s1', ok: true, replaced: false }])
-    expect(project.blockById(PAGE_ID, 's1')!.body.lines).toEqual(['しやべる'])
-    expect(useEditStore().pending.map((e) => [e.base, e.proposed])).toEqual([[['しやべる'], ['しゃべる']]])
-    expect(writeEdits).toHaveBeenCalled()
+    expect((await write([{ ref: 'p1/s1', lines: ['しゃべる'] }], seen)).outcomes).toEqual([{ ref: 'p1/s1', ok: true }])
+    const body = (project.blockById(PAGE_ID, 's1') as Extract<TextLayerEntry, { side: 'source' }>).body
+    expect(body.lines).toEqual(['しゃべる'])
+    expect(body.by).toBe('human')
+    const versions = useThreadStore().byBlock.get('s1')!.entries.map((e) => (e.kind === 'version' ? [e.origin, e.lines] : e.kind))
+    expect(versions).toEqual([['before-write', ['しやべる']], ['write', ['しゃべる']]])
+    expect(writeThreads).toHaveBeenCalled()
   })
 
   it('refuses words that changed after the session read them', async () => {
@@ -620,22 +624,61 @@ describe('propose_edits — corrections that wait for a person', () => {
     const seen: SeenTexts = new Map()
     noteSeen(seen, await read(), CLIENT, true)
     project.updateLabelText(PAGE_ID, 't1', '講話')
-    const [outcome] = await edit([{ ref: 'p1/1', lines: ['說活'] }], seen)
+    const [outcome] = (await write([{ ref: 'p1/1', lines: ['說活'] }], seen)).outcomes
     expect(refusalOf(outcome)).toContain('被改過')
-    expect(useEditStore().edits).toEqual([])
+    expect(project.blockById(PAGE_ID, 't1')!.body.lines).toEqual(['講話'])
   })
 
-  it('replaces the artwork’s words once ticked, and settles them as the person’s', async () => {
+  /** ⚠️ A reply that left the threads out would leave the session's memory one thread behind its own write. */
+  it('lets a session write again over what its own last reply showed it', async () => {
     const project = useProjectStore()
     openBalloon(project)
     const seen: SeenTexts = new Map()
     noteSeen(seen, await read(), CLIENT, true)
-    await edit([{ ref: 'p1/s1', lines: ['しゃべる'] }], seen)
-    const edits = useEditStore()
-    edits.decide(edits.pending[0].id, 'accepted')
-    const body = (project.blockById(PAGE_ID, 's1') as Extract<TextLayerEntry, { side: 'source' }>).body
-    expect(body.lines).toEqual(['しゃべる'])
-    expect(body.by).toBe('human')
-    expect(edits.decided.map((e) => e.status)).toEqual(['accepted'])
+    const first = await write([{ ref: 'p1/s1', lines: ['しゃべる'] }], seen)
+    noteSeen(seen, first.pages, CLIENT, false)
+    expect((await write([{ ref: 'p1/s1', lines: ['しゃべるっ'] }], seen)).outcomes).toEqual([{ ref: 'p1/s1', ok: true }])
+  })
+
+  it('shows an agent’s suggestions under the sentence, and settles the thread when a person takes one', async () => {
+    const project = useProjectStore()
+    openBalloon(project)
+    await answer({
+      id: 'q',
+      method: 'comment',
+      params: {
+        items: [{ ref: 'p1/s1', text: '兩種讀法都說得通', suggestions: [['しゃべる'], ['しらべる']] }],
+        source: CLIENT,
+        session: 'session-1',
+      } satisfies CommentParams,
+    })
+    const rendered = renderTexts(await read(), { caller: CLIENT })
+    expect(rendered).toContain('串 s1（未結）')
+    expect(rendered).toContain('留言（你） 兩種讀法都說得通  建議 a「しゃべる」 b「しらべる」')
+
+    const threads = useThreadStore()
+    const thread = threads.byBlock.get('s1')!
+    threads.take(thread, ['しらべる'], true)
+    expect(project.blockById(PAGE_ID, 's1')!.body.lines).toEqual(['しらべる'])
+    expect(renderTexts(await read(), { caller: CLIENT })).toContain('串 s1（已結）')
+  })
+
+  /** ⚠️ A write put down while the file was still being read would hold only what arrived since. */
+  it('keeps the threads already on disk when a note arrives while they are being read', async () => {
+    const reading = Promise.withResolvers<string>()
+    const onDisk = JSON.stringify({ version: 1, told: 0, threads: [{ blockId: 't1', pageId: PAGE_ID, side: 'translation', entries: [{ id: 'old', kind: 'note', who: 'human', at: 1, text: '舊的', suggestions: [] }] }] })
+    vi.stubGlobal('window', {
+      api: { writePage, writeProjectMeta, writeThreads, readThreads: () => reading.promise },
+    })
+    openBalloon(useProjectStore())
+    const commented = answer({
+      id: 'q',
+      method: 'comment',
+      params: { items: [{ ref: 'p1/s1', text: '新的' }], source: CLIENT, session: 'session-1' } satisfies CommentParams,
+    })
+    reading.resolve(onDisk)
+    await commented
+    const written = JSON.parse((writeThreads.mock.calls.at(-1) as unknown as [string, string])[1])
+    expect(written.threads.map((t: { blockId: string }) => t.blockId).sort()).toEqual(['s1', 't1'])
   })
 })

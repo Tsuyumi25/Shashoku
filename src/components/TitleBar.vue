@@ -116,11 +116,11 @@
           v-if="project.isOpen"
           type="button"
           class="tb-lib"
-          title="喚醒 agent：告訴它審核結果，請它讀取變動"
-          @click="edits.tellAgents()"
+          title="喚醒 agent：告訴它哪些串有了新動靜，請它讀取變動"
+          @click="threads.tellAgents()"
         >
           <span>讓 Agent 知道現狀</span>
-          <span v-if="edits.decided.length > 0" class="tabular-nums text-muted-foreground">{{ edits.decided.length }}</span>
+          <span v-if="threads.untold.length > 0" class="tabular-nums text-muted-foreground">{{ threads.untold.length }}</span>
         </button>
         <ThemeToggle />
       </div>
@@ -140,13 +140,13 @@ import {
   DropdownMenuTrigger,
 } from 'reka-ui'
 import ThemeToggle from '@/components/ThemeToggle.vue'
-import { useEditStore } from '@/stores/editStore'
+import { useThreadStore } from '@/stores/threadStore'
 import { useProjectStore } from '@/stores/projectStore'
 import { useUiStore, type AppView } from '@/stores/uiStore'
 
 const project = useProjectStore()
 const ui = useUiStore()
-const edits = useEditStore()
+const threads = useThreadStore()
 
 const isMac = navigator.platform.startsWith('Mac')
 

@@ -65,6 +65,16 @@
         <SquareDashed :size="11" />
         <span>框</span>
       </button>
+      <button
+        type="button"
+        class="route-btn"
+        :class="[threads.audit && 'route-btn-boxes']"
+        title="在畫稿上釘出每一塊的審計串：留言、建議與存下的版本。每一頁一起開關"
+        @click="threads.audit = !threads.audit"
+      >
+        <MessageSquare :size="11" />
+        <span>審計</span>
+      </button>
 
       <div class="flex-1" />
       <!--
@@ -245,7 +255,8 @@
 <script setup lang="ts">
 import { everyEntry } from '@shared/page/trees'
 import { computed, ref } from 'vue'
-import { LoaderCircle, ScanText, SquareDashed, Trash2 } from '@lucide/vue'
+import { LoaderCircle, MessageSquare, ScanText, SquareDashed, Trash2 } from '@lucide/vue'
+import { useThreadStore } from '@/stores/threadStore'
 import { PopoverAnchor, PopoverContent, PopoverPortal, PopoverRoot } from 'reka-ui'
 import { useInpaint } from '@/composables/useInpaint'
 import { isEmptyRect } from '@/lib/selection/rect'
@@ -264,6 +275,7 @@ const selection = useSelectionStore()
 const inpaint = useInpaint()
 const project = useProjectStore()
 const ocr = useOcrStore()
+const threads = useThreadStore()
 const preferences = usePreferencesStore()
 
 const pageId = computed(() => editor.currentPageId)

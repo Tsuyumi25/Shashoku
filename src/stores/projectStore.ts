@@ -1450,6 +1450,25 @@ export const useProjectStore = defineStore('project', () => {
   }
 
   /**
+   * An agent's write into whatever the block reads as. A candidate keeps the
+   * hand it had — the words are the agent's, and the block's audit thread holds
+   * what they replaced. The artwork's words come out settled, so a rerun of the
+   * recognizers leaves the correction alone.
+   */
+  function writeShownLines(pageId: string, blockId: string, lines: readonly string[]) {
+    const block = blockById(pageId, blockId)
+    if (!block) return
+    if (block.side === 'source') {
+      block.body = { ...block.body, lines: [...lines], by: 'human' }
+    } else {
+      const held = block.body.candidates.find((c) => c.id === block.body.chosen)
+      if (held) held.lines = [...lines]
+      else block.body.lines = [...lines]
+    }
+    markPageDirty(pageId)
+  }
+
+  /**
    * Takes a run's readings into a page's pool and says which are new, so the
    * caller can settle the slots that were waiting for exactly those.
    */
@@ -1815,6 +1834,7 @@ export const useProjectStore = defineStore('project', () => {
     setLabelTags,
     setSourceTags,
     setLabelSource,
+    writeShownLines,
     setLabelTranslation,
     addTranslation,
     insertTranslation,
