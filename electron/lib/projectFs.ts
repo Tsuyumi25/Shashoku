@@ -37,6 +37,7 @@ import {
   serializeProjectJson,
 } from "@shared/project/schema";
 import { pageDirName, reconcilePages } from "@shared/project/pages";
+import { EDITS_FILENAME } from "@shared/edits/edits";
 import {
   RETOUCH_LAYER_NAME,
   baseMapLayer,
@@ -601,6 +602,19 @@ export async function writeProjectMeta(
   projectMetaRaw: string,
 ): Promise<void> {
   await writeFileAtomic(join(shashokuDir, PROJECT_JSON_FILENAME), projectMetaRaw);
+}
+
+export async function readEdits(shashokuDir: string): Promise<string | null> {
+  try {
+    return await readFile(join(shashokuDir, EDITS_FILENAME), "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw err;
+  }
+}
+
+export async function writeEdits(shashokuDir: string, raw: string): Promise<void> {
+  await writeFileAtomic(join(shashokuDir, EDITS_FILENAME), raw);
 }
 
 /**

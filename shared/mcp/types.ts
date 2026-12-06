@@ -11,7 +11,8 @@ export type McpQueryMethod =
   | "propose_translations"
   | "choose_translation"
   | "withdraw_translation"
-  | "set_tags";
+  | "set_tags"
+  | "propose_edits";
 
 export interface McpQuery {
   id: string;
@@ -171,6 +172,28 @@ export interface SetTagsParams {
 
 export type SetTagsOutcome =
   | { ref: string; ok: true; tags: string[] }
+  | { ref: string; ok: false; reason: string };
+
+export interface EditItem extends WriteRef {
+  lines: string[];
+  reason?: string;
+  /**
+   * How this session last saw each sentence of the item's page, by face id and
+   * sentence number, rendered as get_texts shows it. An edit is only taken for
+   * words the agent was shown as they stand now.
+   */
+  read: Record<string, Record<number, string>>;
+}
+
+export interface ProposeEditsParams {
+  face?: string;
+  items: EditItem[];
+  source?: string;
+  session: string;
+}
+
+export type EditOutcome =
+  | { ref: string; ok: true; replaced: boolean }
   | { ref: string; ok: false; reason: string };
 
 /** A registry entry a `set_tags` call created or recoloured. */

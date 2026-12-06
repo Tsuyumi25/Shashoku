@@ -20,7 +20,10 @@ import type {
 } from '@shared/page/types'
 import type { TranslationFace } from '@shared/project/types'
 import type { ProjectFile } from '@/types/project'
+import { useEditStore } from '@/stores/editStore'
 import type {
+  EditOutcome,
+  ProposeEditsParams,
   ChooseOutcome,
   ChooseParams,
   GetTextsAnswer,
@@ -32,7 +35,7 @@ import type {
   WriteRef,
   WriteResult,
 } from '@shared/mcp/types'
-import { newRefMemory, noteRefs, noteSeen, readBefore, renderTexts, seenIdsFor, sinceSeen, type SeenTexts } from '@shared/mcp/render'
+import { newRefMemory, noteRefs, noteSeen, readBefore, readOfPage, renderTexts, seenIdsFor, sinceSeen, type SeenTexts } from '@shared/mcp/render'
 import { answer } from './answers'
 
 const PAGE_ID = 'p1'
@@ -567,5 +570,72 @@ describe('answer — the orchestration the bridge drives', () => {
     project.setLabelTags(PAGE_ID, 'u2', ['y'], ZH)
     const since = sinceSeen(seen, readBefore(seen, await read()), CLIENT)
     expect(since.pages.flatMap((p) => p.faces.map((f) => [f.faceNo, f.sentences.map((s) => s.no)]))).toEqual([[1, [2]]])
+  })
+})
+
+describe('propose_edits — corrections that wait for a person', () => {
+  const writeEdits = vi.fn(async () => {})
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    writeEdits.mockClear()
+    vi.stubGlobal('window', { api: { writePage, writeProjectMeta, readEdits: vi.fn(async () => null), writeEdits } })
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  function openBalloon(project: Project) {
+    openWith(project, [src('s1', ['しやべる']), tr('t1', ZH, ['說話'])], { [ZH]: [{ id: 'u1', members: ['s1', 't1'] }] })
+  }
+
+  const read = async () => ((await answer({ id: 'q', method: 'get_texts' })) as GetTextsAnswer).pages
+
+  function edit(items: { ref: string; lines: string[] }[], seen: SeenTexts) {
+    return answer({
+      id: 'q',
+      method: 'propose_edits',
+      params: {
+        items: items.map((i) => ({ ...i, read: readOfPage(seen, PAGE_ID) })),
+        source: CLIENT,
+        session: 'session-1',
+      } satisfies ProposeEditsParams,
+    }) as Promise<EditOutcome[]>
+  }
+
+  it('takes nothing for a sentence the session has not read, and holds it unapplied once read', async () => {
+    const project = useProjectStore()
+    openBalloon(project)
+    const seen: SeenTexts = new Map()
+    expect((await edit([{ ref: 'p1/s1', lines: ['しゃべる'] }], seen))[0].ok).toBe(false)
+
+    noteSeen(seen, await read(), CLIENT, true)
+    expect(await edit([{ ref: 'p1/s1', lines: ['しゃべる'] }], seen)).toEqual([{ ref: 'p1/s1', ok: true, replaced: false }])
+    expect(project.blockById(PAGE_ID, 's1')!.body.lines).toEqual(['しやべる'])
+    expect(useEditStore().pending.map((e) => [e.base, e.proposed])).toEqual([[['しやべる'], ['しゃべる']]])
+    expect(writeEdits).toHaveBeenCalled()
+  })
+
+  it('refuses words that changed after the session read them', async () => {
+    const project = useProjectStore()
+    openBalloon(project)
+    const seen: SeenTexts = new Map()
+    noteSeen(seen, await read(), CLIENT, true)
+    project.updateLabelText(PAGE_ID, 't1', '講話')
+    const [outcome] = await edit([{ ref: 'p1/1', lines: ['說活'] }], seen)
+    expect(refusalOf(outcome)).toContain('被改過')
+    expect(useEditStore().edits).toEqual([])
+  })
+
+  it('replaces the artwork’s words once ticked, and settles them as the person’s', async () => {
+    const project = useProjectStore()
+    openBalloon(project)
+    const seen: SeenTexts = new Map()
+    noteSeen(seen, await read(), CLIENT, true)
+    await edit([{ ref: 'p1/s1', lines: ['しゃべる'] }], seen)
+    const edits = useEditStore()
+    edits.decide(edits.pending[0].id, 'accepted')
+    const body = (project.blockById(PAGE_ID, 's1') as Extract<TextLayerEntry, { side: 'source' }>).body
+    expect(body.lines).toEqual(['しゃべる'])
+    expect(body.by).toBe('human')
+    expect(edits.decided.map((e) => e.status)).toEqual(['accepted'])
   })
 })

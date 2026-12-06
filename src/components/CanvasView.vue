@@ -310,6 +310,8 @@
           :linked="linkedObjectId"
         />
 
+        <EditCards v-if="pageReady && edits.edits.length > 0" />
+
         <!--
           A rectangle drawn on the page, so it stands on the stage with the rest
           — only its border is held to screen pixels, being a mark on the
@@ -427,6 +429,8 @@ import ObjectFrame from '@/components/ObjectFrame.vue'
 import { useGroupTransform } from '@/composables/useGroupTransform'
 import SourceCards from '@/components/SourceCards.vue'
 import TranslationCards from '@/components/TranslationCards.vue'
+import EditCards from '@/components/EditCards.vue'
+import { useEditStore } from '@/stores/editStore'
 import { useBrushHud } from '@/composables/useBrushHud'
 import { useCanvasTextEdit } from '@/composables/useCanvasTextEdit'
 import { useMarkupSession } from '@/composables/useMarkupSession'
@@ -517,6 +521,7 @@ import type { Rect } from '@/lib/explode/partition'
 
 const project = useProjectStore()
 const editor = useEditorStore()
+const edits = useEditStore()
 const selection = useSelectionStore()
 const connect = useConnectStore()
 const ocr = useOcrStore()

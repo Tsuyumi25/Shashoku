@@ -48,6 +48,8 @@ const api: ShashokuApi = {
     ipcRenderer.invoke(CHANNELS.deleteLayerParts, pageDir, filenames),
   writeProjectMeta: (shashokuDir, projectMetaRaw) =>
     ipcRenderer.invoke(CHANNELS.writeProjectMeta, shashokuDir, projectMetaRaw),
+  readEdits: (shashokuDir) => ipcRenderer.invoke(CHANNELS.readEdits, shashokuDir),
+  writeEdits: (shashokuDir, raw) => ipcRenderer.invoke(CHANNELS.writeEdits, shashokuDir, raw),
   writeExport: (rootPath, profileFolder, filename, bytes) =>
     ipcRenderer.invoke(CHANNELS.writeExport, rootPath, profileFolder, filename, bytes),
   openExportFolder: (rootPath, profileFolder) =>
@@ -74,6 +76,7 @@ const api: ShashokuApi = {
   },
   mcpReply: (reply) => ipcRenderer.send(CHANNELS.mcpReply, reply),
   mcpReady: () => ipcRenderer.send(CHANNELS.mcpReady),
+  mcpNotify: (sessions, text) => ipcRenderer.invoke(CHANNELS.mcpNotify, sessions, text),
 };
 
 const engineApi: ShashokuEngineApi = {

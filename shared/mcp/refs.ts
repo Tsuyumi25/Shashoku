@@ -65,6 +65,22 @@ export function parseFaceRef(raw: string): number | null {
 }
 
 /**
+ * One block of the artwork's words: `p7/s3`. Numbered by the page rather than
+ * a sentence, so it carries no face.
+ */
+export interface SourceRef {
+  pageId: string;
+  source: number;
+}
+
+const SOURCE_REF = /^([^/\s]+)\/s([1-9]\d*)$/;
+
+export function parseSourceRef(raw: string): SourceRef | null {
+  const m = SOURCE_REF.exec(raw.trim());
+  return m === null ? null : { pageId: m[1], source: Number(m[2]) };
+}
+
+/**
  * The address an agent would use for one block as `page` reads it, face
  * written in so it means the same thing whatever face the call names: the
  * block itself for lettering — written as its sentence where the sentence is

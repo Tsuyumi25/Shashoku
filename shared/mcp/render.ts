@@ -1,6 +1,7 @@
 import type {
   BlockTexts,
   ChooseOutcome,
+  EditOutcome,
   FaceTexts,
   PageTexts,
   ProposeOutcome,
@@ -494,4 +495,21 @@ export function renderWithdrawResult(result: WriteResult<WithdrawOutcome>, calle
       : `${o.ref} ✗ ${o.reason}`,
   );
   return withStates(out, result.pages, caller);
+}
+
+export function renderProposeEditsResult(outcomes: readonly EditOutcome[]): string {
+  const taken = outcomes.filter((o) => o.ok);
+  const out: string[] = [`送審 ${taken.length} 則，拒絕 ${outcomes.length - taken.length} 則`];
+  for (const o of outcomes) {
+    out.push(o.ok ? `${o.ref} 等待審核` + (o.replaced ? "（取代了你先前送審的那則）" : "") : `${o.ref} ✗ ${o.reason}`);
+  }
+  if (taken.length > 0) out.push("", "原文與譯文都還沒變；對方按下「讓 Agent 知道現狀」時你會收到審核結果。");
+  return out.join("\n");
+}
+
+/** How this session last saw each sentence of one page, by face and sentence number. */
+export function readOfPage(seen: SeenTexts, pageId: string): Record<string, Record<number, string>> {
+  const faces = seen.get(pageId);
+  if (!faces) return {};
+  return Object.fromEntries([...faces].map(([faceId, held]) => [faceId, Object.fromEntries(held.sentences)]));
 }

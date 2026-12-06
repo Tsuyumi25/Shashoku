@@ -133,6 +133,16 @@
       <LabelList v-else class="min-h-0 flex-1" />
     </DockColumn>
 
+    <DockColumn
+      v-if="edits.edits.length > 0"
+      id="translate.edits"
+      edge="end"
+      :default-width="320"
+      class="border-l border-border bg-card"
+    >
+      <EditQueue />
+    </DockColumn>
+
     <DockColumn id="translate.side" edge="end" :default-width="400" class="border-l border-border bg-card">
       <TranslateSidebar />
     </DockColumn>
@@ -158,6 +168,7 @@ import LabelList from '@/components/LabelList.vue'
 import LayerTree from '@/components/LayerTree.vue'
 import PageNav from '@/components/PageNav.vue'
 import TranslateSidebar from '@/modes/TranslateSidebar.vue'
+import EditQueue from '@/components/EditQueue.vue'
 import { useFillSelection } from '@/composables/useFillSelection'
 import { useImportImage } from '@/composables/useImportImage'
 import { useMergeLayers } from '@/composables/useMergeLayers'
@@ -165,6 +176,7 @@ import { useSelectionPixels } from '@/composables/useSelectionPixels'
 import { useEditorStore } from '@/stores/editorStore'
 import { usePreferencesStore } from '@/stores/preferencesStore'
 import { useProjectStore } from '@/stores/projectStore'
+import { useEditStore } from '@/stores/editStore'
 import type { GroupLayerEntry, RasterLayerEntry } from '@shared/page/types'
 import { generateId } from '@shared/page/schema'
 import { everyEntry } from '@shared/page/trees'
@@ -179,6 +191,7 @@ const TABS: { panel: SidePanel; title: string }[] = [
 
 const project = useProjectStore()
 const editor = useEditorStore()
+const edits = useEditStore()
 const preferences = usePreferencesStore()
 const { canFill, fillSelection } = useFillSelection()
 const { canMerge, canDuplicate, mergeBySelection, duplicateLayer } = useMergeLayers()

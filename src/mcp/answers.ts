@@ -1,4 +1,7 @@
 import type {
+  EditItem,
+  EditOutcome,
+  ProposeEditsParams,
   ChooseOutcome,
   ChooseParams,
   GetTextsAnswer,
@@ -16,11 +19,15 @@ import type {
   WriteRef,
   WriteResult,
 } from '@shared/mcp/types'
-import { formatRef, parseFaceRef, parseRef, REF_SYNTAX, type TextRef } from '@shared/mcp/refs'
+import { formatRef, parseFaceRef, parseRef, parseSourceRef, REF_SYNTAX, type TextRef } from '@shared/mcp/refs'
+import { renderSentence } from '@shared/mcp/render'
 import { letterOf } from '@shared/page/numbers'
-import { facePage } from '@shared/page/units'
+import { faceTree } from '@shared/page/trees'
+import type { TextLayerEntry } from '@shared/page/types'
+import { blocksOnSide, facePage, shownCodeOf, sourceBlocksOf } from '@shared/page/units'
 import type { TranslationFace } from '@shared/project/types'
 import { normalizeTagSet, tagNameRefusal } from '@shared/tags/set'
+import { useEditStore } from '@/stores/editStore'
 import { useProjectStore } from '@/stores/projectStore'
 import { addressOf, collectTexts, resolveRef, textsOfUnit, type RefPlace } from './collect'
 import { planProposal } from './propose'
@@ -268,6 +275,67 @@ async function withdrawTranslation(params: WithdrawParams): Promise<WriteResult<
   return { outcomes, pages: statesOf(project, face, touched) }
 }
 
+interface EditTarget {
+  pageId: string
+  block: TextLayerEntry
+  /** Each face's sentence holding the block, rendered as the agent is shown it. */
+  sentences: { faceId: string; no: number; rendered: string }[]
+}
+
+function editTargetOf(project: Project, callFace: TranslationFace, item: EditItem, caller: string | undefined): EditTarget | string {
+  const source = parseSourceRef(item.ref)
+  if (source === null) {
+    const place = placeOf(project, callFace, item, 'block', 'propose_edits')
+    if (typeof place === 'string') return place
+    const rendered = renderSentence(textsOfUnit(place.pageId, place.page, place.unit), caller)
+    return { pageId: place.pageId, block: place.block, sentences: [{ faceId: place.face, no: place.unit.no!, rendered }] }
+  }
+  const file = project.files.find((f) => f.pageId === source.pageId)
+  if (!file) return `沒有 ${source.pageId} 這一頁`
+  if (file.badge !== 'ok') return `${source.pageId} 是 ${file.badge}，拒絕寫入`
+  const block = blocksOnSide(faceTree(file.page, callFace.id), 'source', callFace.id).find((b) => b.no === source.source)
+  if (!block) return `${source.pageId} 沒有原文方塊 s${source.source}`
+  const sentences = project.faces.flatMap((face) => {
+    const page = facePage(file.page, face.id)
+    const unit = page.units.find((u) => sourceBlocksOf(page, u).some((b) => b.id === block.id))
+    if (!unit) return []
+    return [{ faceId: face.id, no: unit.no!, rendered: renderSentence(textsOfUnit(file.pageId, page, unit), caller) }]
+  })
+  return { pageId: file.pageId, block, sentences }
+}
+
+async function proposeEdits(params: ProposeEditsParams): Promise<EditOutcome[]> {
+  const project = openProject()
+  const face = faceOf(project, params.face)
+  const edits = useEditStore()
+  const outcomes = params.items.map((item): EditOutcome => {
+    const refuse = (reason: string): EditOutcome => ({ ref: item.ref, ok: false, reason })
+    const target = editTargetOf(project, face, item, params.source)
+    if (typeof target === 'string') return refuse(target)
+    const read = target.sentences.filter((s) => item.read[s.faceId]?.[s.no] !== undefined)
+    if (read.length === 0) return refuse(`${item.ref} 所在的句子你還沒讀過——先用 get_texts 讀這一頁`)
+    if (!read.some((s) => item.read[s.faceId][s.no] === s.rendered)) {
+      return refuse(`${item.ref} 所在的句子在你上次讀過之後被改過——重讀後再送`)
+    }
+    const base = shownCodeOf(target.block).split('\n')
+    if (base.join('\n') === item.lines.join('\n')) return refuse(`${item.ref} 跟現在的字一模一樣`)
+    const replaced = edits.propose({
+      ref: item.ref,
+      pageId: target.pageId,
+      blockId: target.block.id,
+      side: target.block.side,
+      base,
+      proposed: [...item.lines],
+      ...(item.reason ? { reason: item.reason } : {}),
+      ...(params.source ? { source: params.source } : {}),
+      session: params.session,
+    })
+    return { ref: item.ref, ok: true, replaced }
+  })
+  await edits.save()
+  return outcomes
+}
+
 /** Registers every name the call used that the registry lacks, and applies the colours it gave. */
 function registerTags(project: Project, names: readonly string[], colors: Record<string, string>): TagRegistration[] {
   const registered: TagRegistration[] = []
@@ -367,6 +435,9 @@ export async function answer(query: McpQuery): Promise<unknown> {
     }
     case 'set_tags': {
       return setTags(query.params as SetTagsParams)
+    }
+    case 'propose_edits': {
+      return proposeEdits(query.params as ProposeEditsParams)
     }
   }
 }

@@ -3,10 +3,11 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { app } from "electron";
+import { app, ipcMain } from "electron";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
+import type { ServerNotification } from "@modelcontextprotocol/sdk/types.js";
 import { askRenderer } from "./bridge";
 import {
   newRefMemory,
@@ -17,6 +18,8 @@ import {
   renderChooseResult,
   renderProposeResult,
   renderSetTagsResult,
+  renderProposeEditsResult,
+  readOfPage,
   renderTexts,
   renderWithdrawResult,
   seenIdsFor,
@@ -29,6 +32,8 @@ import type {
   ChooseParams,
   GetTextsAnswer,
   GetTextsParams,
+  EditOutcome,
+  ProposeEditsParams,
   ProposeOutcome,
   ProposeParams,
   SetTagsParams,
@@ -37,6 +42,7 @@ import type {
   WithdrawParams,
   WriteResult,
 } from "@shared/mcp/types";
+import { CHANNELS } from "@shared/ipc/channels";
 
 const DEFAULT_PORT = 8747;
 
@@ -92,6 +98,7 @@ const INSTRUCTIONS = [
   "- Tags (標籤) are yours to keep: name what helps the translating — who speaks a line, whether it is dialogue, narration or a sound. The person may change them too; take what they set as the better reading.",
   "- Every write's answer opens with what somebody else changed since you last looked, and a whole get_texts read names those sentences. Take their changes into account before going on.",
   "- Never edit project.json or anything under pages/ yourself: the project's own data changes only through these tools.",
+  "- propose_edits is for words that are wrong — an OCR misreading, a typo — and replaces them outright once the person ticks it; propose_translations is for another way to say it. You hear the verdicts when the person presses 讓 Agent 知道現狀.",
 ].join("\n");
 
 /**
@@ -99,7 +106,7 @@ const INSTRUCTIONS = [
  * handshake happens after construction, so it cannot be read here and held.
  * It is the server stamping who spoke, not the model signing itself.
  */
-function buildServer(getSource: () => string | undefined): McpServer {
+function buildServer(getSource: () => string | undefined, getSession: () => string | undefined): McpServer {
   const server = new McpServer({ name: "shashoku", version: "0.0.0" }, { instructions: INSTRUCTIONS });
   // Per session, as the server is: "changed since the last read" means since
   // this caller's last read, and a reconnect starts with nothing seen.
@@ -347,6 +354,63 @@ function buildServer(getSource: () => string | undefined): McpServer {
   );
 
   server.registerTool(
+    "propose_edits",
+    {
+      title: "Propose corrections a person ticks before they replace the words",
+      description:
+        "Correct wrong words — an OCR misreading, a typo — by address; each waits for the person's tick.\n" +
+        "Unlike propose_translations nothing goes into a drawer: once the person ticks an item, its lines " +
+        "replace the block's words outright, and until then nothing changes. ref names a block of the " +
+        "artwork's words as `p7/s3` (the `s<n>` get_texts lists under 原文), or a block of lettering as " +
+        "`p7/14` or `p7/14.2`, whose words are what it reads as today, a chosen candidate included. " +
+        GRAMMAR +
+        " An item is refused unless this session was shown the sentence holding that block as it stands " +
+        "now, through get_texts or a write's reply: read it again and resend. lines is the block's whole " +
+        "new text, one entry per rendered line, in the same markup get_texts shows; reason is one short " +
+        "line the person reads beside the change. A second item for a block you already have waiting " +
+        "replaces it. The verdicts reach you when the person presses 讓 Agent 知道現狀.",
+      inputSchema: {
+        face: z.string().optional(),
+        items: z
+          .array(
+            z.object({
+              ref: z.string(),
+              lines: z.array(z.string()).min(1),
+              reason: z.string().optional(),
+            }),
+          )
+          .min(1),
+      },
+    },
+    async ({ face, items }) => {
+      try {
+        const caller = getSource();
+        const session = getSession();
+        if (session === undefined) throw new Error("這個連線沒有 session，無法送審");
+        // Taken before othersChanges, which marks everything as seen: an edit
+        // written before this reply was read was written against the old words.
+        const sent = items.map((i) => ({
+          ref: i.ref,
+          lines: i.lines,
+          reason: i.reason,
+          seen: seenIdsFor(refs, i.ref),
+          read: readOfPage(seen, i.ref.split("/")[0]),
+        }));
+        const changes = await othersChanges(caller);
+        const outcomes = await askRenderer<EditOutcome[]>("propose_edits", {
+          face,
+          items: sent,
+          source: caller,
+          session,
+        } satisfies ProposeEditsParams);
+        return { content: [{ type: "text", text: (changes ?? "") + renderProposeEditsResult(outcomes) }] };
+      } catch (err) {
+        return toolError(err);
+      }
+    },
+  );
+
+  server.registerTool(
     "set_tags",
     {
       title: "Set sentences' tags",
@@ -405,14 +469,40 @@ function toolError(err: unknown) {
  * DELETE, and a CLI agent invoked once per task just terminates — without the
  * sweep every such run would stay in this map for the life of the process.
  */
-const sessions = new Map<string, { transport: StreamableHTTPServerTransport; lastSeen: number }>();
+const sessions = new Map<
+  string,
+  { transport: StreamableHTTPServerTransport; server: McpServer; lastSeen: number; listening: boolean }
+>();
+
+const STATE_NOTIFICATION = "notifications/shashoku/state";
+
+/**
+ * Out of band rather than as a tool result: the person pressed a button, and no
+ * call is open to answer. It rides the session's GET stream, which a client
+ * without an extension listening for this method simply ignores.
+ */
+async function notifySessions(wanted: readonly string[], text: string): Promise<number> {
+  let targets = wanted.flatMap((id) => {
+    const held = sessions.get(id);
+    return held ? [held] : [];
+  });
+  if (targets.length === 0) {
+    const latest = [...sessions.values()].sort((a, b) => b.lastSeen - a.lastSeen)[0];
+    targets = latest ? [latest] : [];
+  }
+  const notification = { method: STATE_NOTIFICATION, params: { text } } as unknown as ServerNotification;
+  const sent = await Promise.allSettled(targets.map((t) => t.server.server.notification(notification)));
+  return sent.filter((s) => s.status === "fulfilled").length;
+}
 
 const SESSION_IDLE_MS = 30 * 60 * 1000;
 
 function reapIdleSessions() {
   const cutoff = Date.now() - SESSION_IDLE_MS;
   for (const [id, held] of sessions) {
-    if (held.lastSeen < cutoff) {
+    // A client still holding its GET stream open is there, however quiet:
+    // it may be the one a person's review is about to be sent to.
+    if (held.lastSeen < cutoff && !held.listening) {
       sessions.delete(id);
       void held.transport.close();
     }
@@ -444,6 +534,13 @@ async function handleMcp(req: IncomingMessage, res: ServerResponse, port: number
     const held = sessions.get(sessionId);
     if (held) {
       held.lastSeen = Date.now();
+      if (req.method === "GET") {
+        held.listening = true;
+        res.on("close", () => {
+          held.listening = false;
+          held.lastSeen = Date.now();
+        });
+      }
       await held.transport.handleRequest(req, res);
       return;
     }
@@ -460,11 +557,14 @@ async function handleMcp(req: IncomingMessage, res: ServerResponse, port: number
   }
   // No session yet: only an initialize opens one; the transport itself
   // answers anything else with the right protocol error.
-  const server: McpServer = buildServer(() => clientLabel(server));
+  const server: McpServer = buildServer(
+    () => clientLabel(server),
+    () => transport.sessionId,
+  );
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: () => randomUUID(),
     onsessioninitialized: (id) => {
-      sessions.set(id, { transport, lastSeen: Date.now() });
+      sessions.set(id, { transport, server, lastSeen: Date.now(), listening: false });
       if (process.env.SHASHOKU_MCP_DEBUG) {
         console.log(
           "[mcp:debug] session",
@@ -510,6 +610,7 @@ export function startMcpServer() {
     console.error("[mcp] server error — MCP endpoint unavailable", err);
   });
   setInterval(reapIdleSessions, 5 * 60 * 1000).unref();
+  ipcMain.handle(CHANNELS.mcpNotify, (_e, wanted: string[], text: string) => notifySessions(wanted, text));
   void loadToken()
     .then((held) => {
       token = held;
