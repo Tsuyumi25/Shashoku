@@ -3,8 +3,8 @@
     <div data-dock-center class="flex flex-1 flex-col" :style="{ minWidth: floorWidth(CENTER_MIN) }">
       <section class="relative min-h-0 flex-1">
         <CanvasView />
+        <CanvasControls />
       </section>
-      <CanvasBottomBar />
     </div>
 
     <DockColumn id="translate.list" edge="end" :default-width="400" class="border-l border-border bg-card">
@@ -38,8 +38,6 @@
       >
         <SplitterPanel :order="1" :default-size="45" :min-size="15" class="flex min-h-0 flex-col">
           <div class="flex h-7 shrink-0 items-center px-2 text-xs font-medium text-foreground select-none">圖層</div>
-
-          <PageNav />
 
           <div
             class="flex h-7 shrink-0 items-center gap-px border-b border-border px-1 select-none"
@@ -143,10 +141,9 @@ import { useTemplateRef } from 'vue'
 import { SplitterGroup, SplitterPanel } from 'reka-ui'
 import DockColumn from '@/components/dock/DockColumn.vue'
 import { CENTER_MIN, floorWidth } from '@/components/dock/dock'
-import CanvasBottomBar from '@/components/CanvasBottomBar.vue'
+import CanvasControls from '@/components/CanvasControls.vue'
 import CanvasView from '@/components/CanvasView.vue'
 import LayerTree from '@/components/LayerTree.vue'
-import PageNav from '@/components/PageNav.vue'
 import ResizeHandle from '@/components/ResizeHandle.vue'
 import FontPickerOverlay from '@/components/FontPickerOverlay.vue'
 import { useActionColumn, type ActionColumnView } from '@/composables/useActionColumn'

@@ -1,8 +1,8 @@
 <template>
   <!--
-    Which side and face is being worked on, where the project's name used to
-    stand: pointing opens the list, a click keeps it open, and clicking a row
-    goes there. The list is also where faces are named, added and removed.
+    Which side and face is being worked on: pointing opens the list, a click
+    keeps it open, and clicking a row goes there. The list is also where faces
+    are named, added and removed.
   -->
   <PopoverRoot :open="open" @update:open="(v) => !v && close()">
     <PopoverAnchor as-child>
@@ -21,13 +21,13 @@
         <span v-if="project.dirty" class="face-switch-dirty">●</span>
         <Languages :size="13" />
         <span class="truncate">{{ current }}</span>
-        <ChevronUp :size="13" class="face-switch-chevron" />
+        <ChevronDown :size="13" class="face-switch-chevron" />
       </button>
     </PopoverAnchor>
     <PopoverPortal>
       <PopoverContent
         class="face-options"
-        side="top"
+        side="bottom"
         :side-offset="4"
         @pointerenter="hover(true)"
         @pointerleave="hover(false)"
@@ -84,7 +84,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, useTemplateRef } from 'vue'
 import { PopoverAnchor, PopoverContent, PopoverPortal, PopoverRoot } from 'reka-ui'
-import { ChevronUp, Languages, Plus, Trash2, X } from '@lucide/vue'
+import { ChevronDown, Languages, Plus, Trash2, X } from '@lucide/vue'
 import { useEditorStore } from '@/stores/editorStore'
 import { useProjectStore } from '@/stores/projectStore'
 
@@ -185,14 +185,14 @@ function freeFaceName(): string {
 <style scoped>
 .face-switch {
   display: flex;
-  height: 1.25rem;
-  max-width: 100%;
+  height: 1.625rem;
+  max-width: 14rem;
   min-width: 0;
   align-items: center;
-  gap: 4px;
-  border-radius: 0.25rem;
-  padding: 0 6px;
-  font-size: 0.75rem;
+  gap: 0.3125rem;
+  border-radius: 0.375rem;
+  padding: 0 0.5rem;
+  font-size: 0.8125rem;
   color: var(--muted-foreground);
 }
 .face-switch:hover:not(:disabled),

@@ -112,6 +112,7 @@
     -->
     <div class="tb-side justify-end">
       <div class="no-drag flex h-full items-center gap-1">
+        <FaceSwitch />
         <button
           v-if="project.isOpen"
           type="button"
@@ -139,6 +140,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from 'reka-ui'
+import FaceSwitch from '@/components/FaceSwitch.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import { useThreadStore } from '@/stores/threadStore'
 import { useProjectStore } from '@/stores/projectStore'

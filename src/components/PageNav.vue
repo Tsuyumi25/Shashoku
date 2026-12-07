@@ -1,20 +1,25 @@
 <template>
-  <div class="flex h-7 shrink-0 items-center gap-1 border-b border-border px-1 select-none">
+  <div class="flex items-center gap-1">
     <button class="page-step" title="上一頁" :disabled="!project.isOpen" @click="editor.pageBy(-1)">
       <ChevronLeft :size="15" />
     </button>
-    <button
-      class="page-grid"
-      :disabled="!project.isOpen"
-      title="所有頁面"
-      @click="ui.pageManagerOpen = true"
-    >
-      <LayoutGrid :size="12" class="shrink-0 text-muted-foreground" />
-      <template v-if="current">
-        <span class="min-w-0 truncate">{{ current.file.page.name }}</span>
-        <span class="shrink-0 text-muted-foreground tabular-nums">{{ current.number }} / {{ project.files.length }}</span>
-      </template>
-      <span v-else class="truncate text-muted-foreground">{{ project.isOpen ? '沒有頁面' : '未開啟專案' }}</span>
+    <input
+      class="page-no"
+      inputmode="numeric"
+      spellcheck="false"
+      :disabled="current === null"
+      :title="current?.file.page.name"
+      :value="focused ? draft : (current?.number ?? '')"
+      @focus="onFocus"
+      @blur="focused = false"
+      @input="draft = ($event.target as HTMLInputElement).value"
+      @keydown.enter.prevent="go"
+      @keydown.esc.prevent="($event.target as HTMLInputElement).blur()"
+      @wheel.prevent="onWheel"
+    />
+    <span class="shrink-0 text-xs text-muted-foreground tabular-nums">/ {{ project.files.length }}</span>
+    <button class="page-step" title="所有頁面" :disabled="!project.isOpen" @click="ui.pageManagerOpen = true">
+      <LayoutGrid :size="13" />
     </button>
     <button class="page-step" title="下一頁" :disabled="!project.isOpen" @click="editor.pageBy(1)">
       <ChevronRight :size="15" />
@@ -23,7 +28,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { ChevronLeft, ChevronRight, LayoutGrid } from '@lucide/vue'
 import { useEditorStore } from '@/stores/editorStore'
 import { useProjectStore } from '@/stores/projectStore'
@@ -37,17 +42,51 @@ const current = computed(() => {
   const index = project.files.findIndex((f) => f.pageId === editor.currentPageId)
   return index === -1 ? null : { file: project.files[index]!, number: index + 1 }
 })
+
+const focused = ref(false)
+const draft = ref('')
+
+function onFocus(e: FocusEvent) {
+  draft.value = String(current.value?.number ?? '')
+  focused.value = true
+  ;(e.target as HTMLInputElement).select()
+}
+
+/**
+ * One page per wheel event once enough has rolled: a mouse notch is one event
+ * well past the threshold, a touchpad sends a stream of small ones.
+ */
+const WHEEL_THRESHOLD_PX = 40
+let wheelRolled = 0
+
+function onWheel(e: WheelEvent) {
+  const px = e.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? e.deltaY : e.deltaY * WHEEL_THRESHOLD_PX
+  if (Math.sign(px) !== Math.sign(wheelRolled)) wheelRolled = 0
+  wheelRolled += px
+  if (Math.abs(wheelRolled) < WHEEL_THRESHOLD_PX) return
+  editor.pageBy(Math.sign(wheelRolled))
+  wheelRolled = 0
+  if (focused.value) draft.value = String(current.value?.number ?? '')
+}
+
+/** A number outside the book is left alone rather than clamped: the page shown would not be the one typed. */
+function go(e: KeyboardEvent) {
+  const n = Number(draft.value.trim())
+  const file = Number.isInteger(n) ? project.files[n - 1] : undefined
+  if (file) editor.showPage(file.pageId)
+  ;(e.target as HTMLInputElement).blur()
+}
 </script>
 
 <style scoped>
 .page-step {
   display: flex;
-  height: 1.25rem;
-  width: 1.5rem;
+  height: 1.625rem;
+  width: 1.625rem;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  border-radius: 0.25rem;
+  border-radius: 0.375rem;
   color: var(--muted-foreground);
 }
 .page-step:hover:not(:disabled) {
@@ -57,22 +96,21 @@ const current = computed(() => {
 .page-step:disabled {
   opacity: 0.5;
 }
-.page-grid {
-  display: flex;
-  height: 1.25rem;
-  min-width: 0;
-  flex: 1;
-  align-items: center;
-  justify-content: center;
-  gap: 0.375rem;
+.page-no {
+  width: 3.2em;
+  height: 1.375rem;
   border-radius: 0.25rem;
-  padding: 0 0.375rem;
+  border: 1px solid var(--border);
+  background: var(--background);
+  text-align: center;
   font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  outline: none;
 }
-.page-grid:hover:not(:disabled) {
-  background: var(--secondary);
+.page-no:focus {
+  border-color: var(--primary);
 }
-.page-grid:disabled {
+.page-no:disabled {
   opacity: 0.5;
 }
 </style>
