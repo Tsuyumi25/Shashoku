@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { EngineFontSource } from '@shared/engine/types'
+import type { EngineFaceInfo, EngineFontSource } from '@shared/engine/types'
 import type { FontEntry } from '@shared/fonts/types'
 import {
   catalog,
@@ -9,6 +9,7 @@ import {
   defaultFamily,
   faceKey,
   faceOrder,
+  loadFontCatalog,
   representativeOf,
 } from './fontCatalog'
 
@@ -40,18 +41,16 @@ function faceAt(family: string, path: string, kind: 'system' | 'imported' = 'sys
 let drawable = new Set<string>()
 let asked: string[] = []
 
-Object.assign(globalThis, {
-  window: {
-    engine: {
-      uncoveredClusters: (font: EngineFontSource) => {
-        // Optional on the surface, for the faces whose only handle is bytes.
-        const path = font.path ?? ''
-        asked.push(path)
-        return drawable.has(path) ? [] : [0]
-      },
-    },
+const engine: { uncoveredClusters: (font: EngineFontSource) => number[]; listFonts?: () => Promise<EngineFaceInfo[]> } = {
+  uncoveredClusters: (font) => {
+    // Optional on the surface, for the faces whose only handle is bytes.
+    const path = font.path ?? ''
+    asked.push(path)
+    return drawable.has(path) ? [] : [0]
   },
-})
+}
+
+Object.assign(globalThis, { window: { engine } })
 
 describe('faceOrder', () => {
   it('orders by weight inside a family', () => {
@@ -228,5 +227,26 @@ describe('defaultFamily', () => {
     drawable.add('/next.ttf')
     expect(defaultFamily.value).toBe('Next')
     expect(asked).toEqual(['/many.ttf', '/next.ttf'])
+  })
+})
+
+describe('loadFontCatalog', () => {
+  it('lets a fresh read stand over an older one still running for the same folders', async () => {
+    const pending: ((faces: EngineFaceInfo[]) => void)[] = []
+    engine.listFonts = () => new Promise<EngineFaceInfo[]>((resolve) => pending.push(resolve))
+    const listed = (family: string): EngineFaceInfo[] => [
+      { family, displayName: family, style: 'Regular', postscriptName: `${family}-Regular`, path: `/fonts/${family}.ttf`, faceIndex: 0, weight: 400, width: 100, slant: 0 },
+    ]
+
+    const older = loadFontCatalog([])
+    const fresh = loadFontCatalog([], true)
+    expect(pending).toHaveLength(2)
+
+    pending[1]!(listed('Added'))
+    await fresh
+    pending[0]!(listed('Before'))
+    await older
+
+    expect(catalog.value.map((e) => e.family)).toEqual(['Added'])
   })
 })

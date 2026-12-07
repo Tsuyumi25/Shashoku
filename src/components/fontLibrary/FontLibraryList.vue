@@ -16,6 +16,8 @@
       <span class="ml-auto tabular-nums">{{ shown.length }} 套</span>
     </div>
 
+    <FontSourceCard v-if="section.kind === 'source'" :source="section.source" />
+
     <div ref="scrollEl" class="min-h-0 flex-1 overflow-y-auto">
       <p v-if="error" class="p-4 text-destructive">字體枚舉失敗：{{ error }}</p>
       <p v-else-if="!shown.length" class="p-4 text-muted-foreground">{{ emptyMessage }}</p>
@@ -32,7 +34,13 @@
           }"
         >
           <div class="flex shrink-0 flex-col gap-1.5" :style="{ width: `${NAME_COLUMN_PX}px` }">
-            <span class="truncate" :title="shown[vrow.index]!.family">{{ shown[vrow.index]!.face.displayName }}</span>
+            <span class="flex min-w-0 items-center gap-1.5">
+              <span class="truncate" :title="shown[vrow.index]!.family">{{ shown[vrow.index]!.face.displayName }}</span>
+              <span v-if="shown[vrow.index]!.family === defaultFamily" class="default-badge">
+                <Check :size="11" />
+                <span>預設</span>
+              </span>
+            </span>
             <span class="flex items-center gap-2 text-[11px] text-muted-foreground">
               <span v-if="shown[vrow.index]!.faces.length > 1">{{ shown[vrow.index]!.faces.length }} 個字重</span>
               <span v-if="usedCounts.has(shown[vrow.index]!.family)">本話 {{ usedCounts.get(shown[vrow.index]!.family) }} 句</span>
@@ -40,6 +48,15 @@
             </span>
             <div class="flex items-center gap-1.5">
               <FontGroupPicker :family="shown[vrow.index]!.family" />
+              <button
+                v-if="shown[vrow.index]!.family !== defaultFamily && isSystemFamily(shown[vrow.index]!.faces)"
+                type="button"
+                class="set-default"
+                title="沒有指定字型的文字用這套"
+                @click="preferences.setDefaultFontFamily(shown[vrow.index]!.family)"
+              >
+                設為預設
+              </button>
             </div>
           </div>
           <div
@@ -88,15 +105,18 @@
 import { computed, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { refDebounced, useDark, useElementSize } from '@vueuse/core'
 import { useVirtualizer } from '@tanstack/vue-virtual'
+import { Check } from '@lucide/vue'
 import type { FontEntry } from '@shared/fonts/types'
 import FontSampleCanvas from '@/components/FontSampleCanvas.vue'
 import FontSampleOptions from '@/components/FontSampleOptions.vue'
 import FontGroupPicker from '@/components/fontLibrary/FontGroupPicker.vue'
+import FontSourceCard from '@/components/fontLibrary/FontSourceCard.vue'
 import { useChapterFontCounts } from '@/composables/useChapterFontCounts'
 import { useFontLibrary } from '@/composables/useFontLibrary'
 import { DEFAULT_SAMPLE_TEXT, useSampleTyping } from '@/composables/useSampleTyping'
 import { useDrawableFaces } from '@/composables/useDrawableFaces'
-import { catalog, loadFontCatalog, representativeOf } from '@/lib/fontCatalog'
+import { catalog, defaultFamily, loadFontCatalog, representativeOf } from '@/lib/fontCatalog'
+import { inSource } from '@/lib/fontSources'
 import { sampleFit } from '@/lib/sampleFit'
 import { usePreferencesStore } from '@/stores/preferencesStore'
 
@@ -150,6 +170,7 @@ const shown = computed(() => {
   let list = catalog.value
   if (at.kind === 'fav') list = list.filter((e) => preferences.favorites.has(e.family))
   if (at.kind === 'used') list = list.filter((e) => usedCounts.value.has(e.family))
+  if (at.kind === 'source') list = list.filter((e) => inSource(e, at.source, preferences.prefs.fontFolders))
   if (inGroup) list = list.filter((e) => inGroup.has(e.family))
   const able = drawable.value
   if (able) list = list.filter((e) => able.has(e))
@@ -176,6 +197,9 @@ const shown = computed(() => {
 
 const groupsOf = (family: string) => preferences.prefs.fontGroups.filter((g) => g.families.includes(family))
 
+/** Only a platform family can be the default: what draws before anything is chosen must not hang on a folder somebody added. */
+const isSystemFamily = (faces: readonly FontEntry[]) => faces.some((f) => f.origin.kind === 'system')
+
 const enumerating = ref(false)
 const error = ref<string | null>(null)
 const emptyMessage = computed(() => {
@@ -185,6 +209,7 @@ const emptyMessage = computed(() => {
   if (at.kind === 'fav') return '尚無最愛。'
   if (at.kind === 'used') return '這一話還沒有用到這台機器上有的字型。'
   if (at.kind === 'group') return '這個群組還沒有字型。從「全部」裡每套字型的「設置群組」放進來。'
+  if (at.kind === 'source') return '這個來源沒有讀到字型。'
   return '沒有找到任何字型。'
 })
 
@@ -238,6 +263,34 @@ watch(section, () => scrollEl.value?.scrollTo({ top: 0 }))
 }
 .font-row:hover {
   background: var(--card);
+}
+.default-badge {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.125rem;
+  height: 1.125rem;
+  padding: 0 0.375rem;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 0.6875rem;
+}
+.set-default {
+  height: 1.625rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+  background: var(--background);
+  font-size: 0.75rem;
+  white-space: nowrap;
+  visibility: hidden;
+}
+.font-row:hover .set-default {
+  visibility: visible;
+}
+.set-default:hover {
+  background: var(--secondary);
 }
 .sample-cell {
   display: flex;

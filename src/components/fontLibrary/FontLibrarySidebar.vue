@@ -65,6 +65,51 @@
           </ContextMenuContent>
         </ContextMenuPortal>
       </ContextMenuRoot>
+
+      <div class="mt-3 mb-1 flex items-center pr-0.5 pl-1.5 text-xs text-muted-foreground">
+        <span class="flex-1">來源</span>
+        <button class="lib-add" title="加入資料夾…" :disabled="scanning" @click="addFolder">
+          <Plus :size="13" />
+        </button>
+      </div>
+
+      <div class="lib-row" :class="{ 'lib-row-on': isSource(SYSTEM) }" @click="go({ kind: 'source', source: SYSTEM })">
+        <Monitor :size="15" class="shrink-0 text-muted-foreground" />
+        <span class="min-w-0 flex-1 truncate">系統字體</span>
+        <span class="lib-count">{{ bySource.system.size }}</span>
+      </div>
+
+      <ContextMenuRoot v-for="folder in preferences.prefs.fontFolders" :key="folder">
+        <ContextMenuTrigger as-child>
+          <div
+            class="lib-row"
+            :class="{ 'lib-row-on': isSource(folderSource(folder)), 'lib-row-empty': folderCount(folder) === '沒有字型' }"
+            :title="folder"
+            @click="go({ kind: 'source', source: folderSource(folder) })"
+          >
+            <Folder :size="15" class="shrink-0 text-muted-foreground" />
+            <span class="min-w-0 flex-1 truncate">{{ folderName(folder) }}</span>
+            <span class="lib-count">{{ folderCount(folder) }}</span>
+          </div>
+        </ContextMenuTrigger>
+        <ContextMenuPortal>
+          <ContextMenuContent class="dropdown-content" :collision-padding="8">
+            <ContextMenuItem class="dropdown-item" @select="reveal(folder)">
+              <FolderOpen :size="14" />
+              <span>在檔案管理員打開</span>
+            </ContextMenuItem>
+            <ContextMenuItem class="dropdown-item" :disabled="scanning" @select="rescan(true)">
+              <RefreshCw :size="14" />
+              <span>重新掃描</span>
+            </ContextMenuItem>
+            <ContextMenuSeparator class="dropdown-separator" />
+            <ContextMenuItem class="dropdown-item" :disabled="scanning" @select="removeFolder(folder)">
+              <FolderX :size="14" />
+              <span>從字體庫移除</span>
+            </ContextMenuItem>
+          </ContextMenuContent>
+        </ContextMenuPortal>
+      </ContextMenuRoot>
     </div>
   </div>
 </template>
@@ -72,7 +117,21 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef } from 'vue'
 import type { FontGroup } from '@shared/preferences/types'
-import { BookOpen, FolderPlus, LibraryBig, ListMusic, Pencil, Star, Trash2 } from '@lucide/vue'
+import {
+  BookOpen,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  FolderX,
+  LibraryBig,
+  ListMusic,
+  Monitor,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Star,
+  Trash2,
+} from '@lucide/vue'
 import {
   ContextMenuContent,
   ContextMenuItem,
@@ -81,14 +140,36 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from 'reka-ui'
-import { catalogByFamily } from '@/lib/fontCatalog'
+import { catalogByFamily, catalogLoaded } from '@/lib/fontCatalog'
+import { folderName, type FontSource } from '@/lib/fontSources'
 import { useChapterFontCounts } from '@/composables/useChapterFontCounts'
-import { useFontLibrary, type FontLibrarySection } from '@/composables/useFontLibrary'
+import { useFontFolders } from '@/composables/useFontFolders'
+import { sameSection, useFontLibrary, type FontLibrarySection } from '@/composables/useFontLibrary'
 import { usePreferencesStore } from '@/stores/preferencesStore'
 
 const preferences = usePreferencesStore()
 const { section } = useFontLibrary()
 const usedCounts = useChapterFontCounts()
+const { scanning, bySource, rescan, add, remove: removeFolderFromLibrary, reveal } = useFontFolders()
+
+const SYSTEM: FontSource = { kind: 'system' }
+const folderSource = (path: string): FontSource => ({ kind: 'folder', path })
+const isSource = (source: FontSource) => sameSection(section.value, { kind: 'source', source })
+
+function folderCount(folder: string): string | number {
+  if (scanning.value || !catalogLoaded.value) return '掃描中'
+  return bySource.value.folders.get(folder)?.size || '沒有字型'
+}
+
+async function addFolder() {
+  const added = await add()
+  if (added !== null) section.value = { kind: 'source', source: folderSource(added) }
+}
+
+async function removeFolder(folder: string) {
+  if (isSource(folderSource(folder))) section.value = { kind: 'all' }
+  await removeFolderFromLibrary(folder)
+}
 
 const BUILT_IN = [
   { kind: 'all', label: '全部', icon: LibraryBig },
@@ -139,9 +220,7 @@ function commitRename(e: Event) {
 }
 
 function go(next: FontLibrarySection) {
-  const at = section.value
-  if (at.kind === next.kind && (at.kind !== 'group' || (next.kind === 'group' && at.id === next.id))) return
-  section.value = next
+  if (!sameSection(section.value, next)) section.value = next
 }
 
 function startNew() {
@@ -200,5 +279,23 @@ function remove(id: string) {
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
   color: var(--muted-foreground);
+}
+.lib-row-empty {
+  color: var(--muted-foreground);
+}
+.lib-add {
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 0.25rem;
+  color: var(--muted-foreground);
+}
+.lib-add:hover:not(:disabled) {
+  background: var(--secondary);
+  color: var(--foreground);
+}
+.lib-add:disabled {
+  opacity: 0.5;
 }
 </style>

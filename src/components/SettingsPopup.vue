@@ -29,9 +29,7 @@
         </nav>
 
         <div class="settings-body">
-          <FontSettings v-if="active === 'fonts'" />
-
-          <InterfaceSettings v-else-if="active === 'interface'" />
+          <InterfaceSettings v-if="active === 'interface'" />
 
           <DisplaySettings v-else-if="active === 'display'" />
 
@@ -66,10 +64,9 @@ import {
   DialogRoot,
   DialogTitle,
 } from 'reka-ui'
-import { Eye, FolderOutput, Info, Monitor, ScanText, Type, X } from '@lucide/vue'
+import { Eye, FolderOutput, Info, Monitor, ScanText, X } from '@lucide/vue'
 import DisplaySettings from '@/components/DisplaySettings.vue'
 import ExportSettings from '@/components/ExportSettings.vue'
-import FontSettings from '@/components/FontSettings.vue'
 import InterfaceSettings from '@/components/InterfaceSettings.vue'
 import OcrSettings from '@/components/OcrSettings.vue'
 import { useUiStore } from '@/stores/uiStore'
@@ -77,10 +74,9 @@ import { version as VERSION } from '../../package.json'
 
 const ui = useUiStore()
 
-type TabKey = 'fonts' | 'interface' | 'display' | 'export' | 'ocr' | 'about'
+type TabKey = 'interface' | 'display' | 'export' | 'ocr' | 'about'
 
 const TABS: { key: TabKey; title: string; icon: Component }[] = [
-  { key: 'fonts', title: '字體', icon: Type },
   { key: 'interface', title: '介面', icon: Monitor },
   { key: 'display', title: '顯示', icon: Eye },
   { key: 'export', title: '匯出配置', icon: FolderOutput },
@@ -88,7 +84,7 @@ const TABS: { key: TabKey; title: string; icon: Component }[] = [
   { key: 'about', title: '關於', icon: Info },
 ]
 
-const active = ref<TabKey>('fonts')
+const active = ref<TabKey>('interface')
 </script>
 
 <style scoped>

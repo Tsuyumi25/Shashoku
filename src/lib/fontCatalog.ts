@@ -129,6 +129,8 @@ export const catalogLoaded = ref(false)
 
 let cachedFor: string | null = null
 let inFlight: { signature: string; entries: Promise<FontEntry[]> } | null = null
+/** Bumped by every read that starts, so one overtaken by a later read cannot write over it when it lands. */
+let reads = 0
 
 function collect(
   byFace: Map<string, FontEntry>,
@@ -270,22 +272,26 @@ async function enumerate(dirs: string[]): Promise<FontEntry[]> {
  *
  * Two callers want the catalogue at startup — the canvas and, on its first
  * opening, the picker — so an enumeration already running is joined rather
- * than repeated. Opening a thousand font files twice is not free.
+ * than repeated. Opening a thousand font files twice is not free. `fresh`
+ * reads the disk again for the same folders, after files changed inside them.
  */
-export async function loadFontCatalog(folders: readonly string[] = []): Promise<FontEntry[]> {
+export async function loadFontCatalog(folders: readonly string[] = [], fresh = false): Promise<FontEntry[]> {
   // Copied rather than passed along: these come from the preferences store,
   // which holds them reactively, and contextBridge cannot clone a Proxy. It
   // reports that as "An object could not be cloned", which names neither the
   // argument nor the reason.
   const dirs = [...folders]
   const signature = JSON.stringify(dirs)
-  if (cachedFor === signature) return catalog.value
-  if (inFlight?.signature === signature) return inFlight.entries
+  if (cachedFor === signature && !fresh) return catalog.value
+  if (inFlight?.signature === signature && !fresh) return inFlight.entries
 
   const entries = enumerate(dirs)
+  const read = ++reads
   inFlight = { signature, entries }
   try {
-    catalog.value = await entries
+    const listed = await entries
+    if (read !== reads) return listed
+    catalog.value = listed
     cachedFor = signature
     catalogLoaded.value = true
     return catalog.value
