@@ -417,7 +417,7 @@ import CanvasRulers from '@/components/CanvasRulers.vue'
 import CanvasTagPicker from '@/components/CanvasTagPicker.vue'
 import { inkOfLabel } from '@/lib/alignToSelection'
 import { linesOfBox, linesOfGuides, smartSegments, snapBox, SNAP_PX, type Segment } from '@/lib/rulers'
-import { useLeftColumn } from '@/composables/useLeftColumn'
+import { useActionColumn } from '@/composables/useActionColumn'
 import { useMergeLayers } from '@/composables/useMergeLayers'
 import { useObjectMenu } from '@/composables/useObjectMenu'
 import LabelBox from '@/components/LabelBox.vue'
@@ -1002,13 +1002,13 @@ function onSnaps(labelId: string, landed: Anchor): Anchor {
  * order to reach a range over, so building one out of scattered objects is the
  * label list's job.
  */
-const column = useLeftColumn()
+const actionColumn = useActionColumn()
 const merge = useMergeLayers()
 
 /**
  * The right button means two things by where it lands. Over a text object it is
  * that object's menu — the things done to a translation as a whole; anywhere
- * else it opens the fonts in the left column, a way there from where the eye
+ * else it opens the font tab, a way there from where the eye
  * already is.
  *
  * Raster layers are not asked: the base map covers the whole page, and taking
@@ -1020,7 +1020,7 @@ function onRightPress(e: PointerEvent) {
     objectMenu.open(pointed, { x: e.clientX, y: e.clientY })
     return
   }
-  column.show('font')
+  actionColumn.show('font')
 }
 
 const objectMenu = useObjectMenu()

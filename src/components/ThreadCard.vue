@@ -1,10 +1,6 @@
 <template>
-  <div class="flex min-h-0 flex-col text-xs">
-    <template v-if="thread">
-      <button type="button" class="ap-back" @click="threads.selected = null">
-        <ChevronLeft :size="14" />全部 {{ threads.ordered.length }} 串
-      </button>
-
+  <div v-if="thread" ref="cardEl" class="tc text-xs" :style="place">
+    <div class="flex min-h-0 flex-1 flex-col">
       <div class="min-h-0 flex-1 overflow-y-auto">
         <div class="ap-head">
           <span class="ap-ref">第 {{ pageNo(thread) }} 頁 · {{ threads.refOf(thread) }}</span>
@@ -70,43 +66,26 @@
         </button>
         <button v-if="open" type="button" class="ap-btn" @click="threads.resolve(thread)"><Check :size="13" />結案</button>
       </div>
-    </template>
-
-    <template v-else>
-      <div class="ap-list-head">{{ threads.openCount }} 串未結 · 共 {{ threads.ordered.length }} 串</div>
-      <div class="min-h-0 flex-1 overflow-y-auto">
-        <p v-if="threads.ordered.length === 0" class="p-3 text-muted-foreground">還沒有任何串。在畫布上選一塊，就能在這裡留言或存一版。</p>
-        <div
-          v-for="t in threads.ordered"
-          :key="t.blockId"
-          class="ap-row"
-          :class="!isOpen(t) && 'ap-row-done'"
-          @click="pick(t)"
-        >
-          <span class="ap-dot" :class="isOpen(t) ? 'ap-dot-open' : 'ap-dot-done'" />
-          <div class="min-w-0 flex-1">
-            <p class="ap-ref">第 {{ pageNo(t) }} 頁 · {{ threads.refOf(t) }}</p>
-            <p class="truncate">{{ (threads.linesOf(t) ?? []).join(' ') }}</p>
-            <p v-if="lastNote(t)" class="ap-who truncate">{{ lastNote(t)!.who === 'agent' ? 'Agent' : '你' }}：{{ lastNote(t)!.text }}</p>
-          </div>
-        </div>
-      </div>
-    </template>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { Bookmark, Check, ChevronLeft } from '@lucide/vue'
-import { computed, ref, watch } from 'vue'
+import { Bookmark, Check } from '@lucide/vue'
+import { computed, nextTick, ref, watch } from 'vue'
+import { useEventListener } from '@vueuse/core'
 import { isOpen, type Thread, type ThreadEntry } from '@shared/threads/threads'
 import EntryMenu from '@/components/EntryMenu.vue'
 import ReadingText from '@/components/ReadingText.vue'
-import { useEditorStore } from '@/stores/editorStore'
 import { useProjectStore } from '@/stores/projectStore'
 import { useThreadStore } from '@/stores/threadStore'
 
+/**
+ * The selected block's thread, standing beside the button on its row that
+ * opened it. One card for the whole list, placed on demand: a chapter has
+ * hundreds of rows and only one thread open at a time.
+ */
 const threads = useThreadStore()
-const editor = useEditorStore()
 const project = useProjectStore()
 
 const thread = computed(() => threads.current)
@@ -147,24 +126,6 @@ function pageNo(t: Thread): number {
   return project.files.findIndex((f) => f.pageId === t.pageId) + 1
 }
 
-function lastNote(t: Thread) {
-  return [...t.entries].reverse().find((e): e is Extract<ThreadEntry, { kind: 'note' }> => e.kind === 'note')
-}
-
-function pick(t: Thread) {
-  threads.selected = t.blockId
-  if (editor.textSide !== t.side) editor.setTextSide(t.side)
-  editor.revealLabel(t.pageId, t.blockId)
-}
-
-/** Selecting a block on the canvas opens its thread here, ready for the first note or version. */
-watch(
-  () => editor.cursorId,
-  (id) => {
-    if (id !== null && project.entryById(id)?.kind === 'text') threads.selected = id
-  },
-)
-
 const draft = ref('')
 function send() {
   if (!thread.value || draft.value.trim() === '') return
@@ -183,21 +144,81 @@ function saveEdit(id: string) {
   threads.editNote(thread.value, id, draftEdit.value)
   editing.value = null
 }
+
+const GAP_PX = 8
+const cardEl = ref<HTMLElement | null>(null)
+const place = ref<Record<string, string>>({ visibility: 'hidden' })
+
+function anchorOf(blockId: string): Element | null {
+  return document.querySelector(`[data-audit-block="${CSS.escape(blockId)}"]`)
+}
+
+/** Beside the row's button, kept inside the window; hidden while that row is not in the list. */
+function reposition() {
+  const id = threads.selected
+  const card = cardEl.value
+  const anchor = id === null ? null : anchorOf(id)
+  if (!card || !anchor) {
+    place.value = { visibility: 'hidden' }
+    return
+  }
+  const a = anchor.getBoundingClientRect()
+  const w = card.offsetWidth
+  const h = card.offsetHeight
+  const left = a.right + GAP_PX + w <= window.innerWidth ? a.right + GAP_PX : Math.max(GAP_PX, a.left - GAP_PX - w)
+  const top = Math.min(Math.max(GAP_PX, a.top - GAP_PX), window.innerHeight - h - GAP_PX)
+  place.value = { left: `${left}px`, top: `${top}px` }
+}
+
+// A pin opens the text tab and scrolls to the row, so the row may only be
+// arriving: it is looked for over a few frames before the card stays hidden.
+watch(
+  () => threads.selected,
+  async (id) => {
+    place.value = { visibility: 'hidden' }
+    if (id === null) return
+    await nextTick()
+    for (let tries = 0; tries < 10 && threads.selected === id; tries++) {
+      if (anchorOf(id)) return reposition()
+      await new Promise(requestAnimationFrame)
+    }
+  },
+)
+watch(() => thread.value?.entries.length, () => void nextTick(reposition))
+useEventListener(window, 'resize', reposition)
+useEventListener(window, 'scroll', reposition, { capture: true, passive: true })
+
+useEventListener(window, 'keydown', (e: KeyboardEvent) => {
+  if (e.key === 'Escape' && threads.selected !== null && editing.value === null) threads.selected = null
+})
+
+/** A press anywhere else closes it — but not one in a menu it opened, which lives in a portal. */
+useEventListener(
+  window,
+  'pointerdown',
+  (e: PointerEvent) => {
+    if (threads.selected === null || !(e.target instanceof Element)) return
+    if (cardEl.value?.contains(e.target)) return
+    if (e.target.closest('[data-audit-block], [data-reka-popper-content-wrapper], .tp-pin')) return
+    threads.selected = null
+  },
+  { capture: true },
+)
 </script>
 
 <style scoped>
-.ap-back {
+.tc {
+  position: fixed;
+  z-index: 40;
   display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 0.25rem;
-  height: 1.875rem;
-  padding: 0 0.5rem;
-  color: var(--muted-foreground);
-  border-bottom: 1px solid var(--border);
-}
-.ap-back:hover {
-  color: var(--foreground);
+  flex-direction: column;
+  width: 22rem;
+  max-height: 70vh;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.25);
 }
 .ap-head {
   display: flex;
@@ -332,41 +353,5 @@ function saveEdit(id: string) {
 }
 .ap-btn:disabled {
   opacity: 0.5;
-}
-.ap-list-head {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  height: 1.875rem;
-  padding: 0 0.625rem;
-  font-size: 0.6875rem;
-  color: var(--muted-foreground);
-  border-bottom: 1px solid var(--border);
-}
-.ap-row {
-  display: flex;
-  gap: 0.5rem;
-  padding: 0.5rem 0.625rem;
-  cursor: pointer;
-  border-bottom: 1px solid color-mix(in oklch, var(--border) 50%, transparent);
-}
-.ap-row:hover {
-  background: var(--secondary);
-}
-.ap-row-done {
-  opacity: 0.55;
-}
-.ap-dot {
-  flex-shrink: 0;
-  width: 0.5rem;
-  height: 0.5rem;
-  margin-top: 0.3rem;
-  border-radius: 50%;
-}
-.ap-dot-open {
-  background: var(--primary);
-}
-.ap-dot-done {
-  border: 1.5px solid var(--muted-foreground);
 }
 </style>

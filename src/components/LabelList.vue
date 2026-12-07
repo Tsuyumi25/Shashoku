@@ -1,5 +1,5 @@
 <template>
-  <div data-region="list" class="flex h-full min-h-0 flex-col">
+  <div data-region="list" data-list="labels" class="flex h-full min-h-0 flex-col">
   <!--
     Every row rendered, not a window onto them. A chapter's translations are
     hundreds of rows, not an unbounded feed, and dragging needs the real list:

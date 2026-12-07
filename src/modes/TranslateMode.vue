@@ -7,134 +7,124 @@
       <CanvasBottomBar />
     </div>
 
-    <DockColumn
-      id="translate.list"
-      edge="end"
-      :default-width="400"
-      class="border-l border-border bg-card"
-      @wheel="
-        onWheelTabs(
-          $event,
-          TABS.map((t) => t.panel),
-          preferences.prefs.sidePanel,
-          preferences.setSidePanel,
-        )
-      "
-    >
-      <!--
-        The two of them where a title used to stand, each taking half the
-        width. A title says what a panel is; two of them say that and what
-        the other one is, in the same row — the column is the thing being
-        short of room, so a switch is not allowed to cost a row of its own.
-      -->
-      <div class="flex h-7 shrink-0 select-none">
+    <DockColumn id="translate.list" edge="end" :default-width="400" class="border-l border-border bg-card">
+      <div class="flex h-7 shrink-0 border-b border-border select-none">
         <button
-          v-for="tab in TABS"
-          :key="tab.panel"
+          v-for="tab in ACTION_TABS"
+          :key="tab.view"
           type="button"
           class="side-tab"
-          :class="preferences.prefs.sidePanel === tab.panel && 'side-tab-active'"
-          @click="preferences.setSidePanel(tab.panel)"
-          @pointerenter="preferences.setSidePanel(tab.panel)"
+          :class="actionColumn.shown.value === tab.view && 'side-tab-active'"
+          @click="actionColumn.show(tab.view)"
         >
           {{ tab.title }}
         </button>
       </div>
-
-      <PageNav />
-
-      <!--
-        What the panel showing can do, on a row of its own. Sharing the tab
-        row would leave the two tabs fighting five buttons for the width,
-        and the width is what tells them apart.
-      -->
-      <div
-        v-if="preferences.prefs.sidePanel === 'layers'"
-        class="flex h-7 shrink-0 items-center gap-px border-b border-border px-1 select-none"
-      >
-        <button
-          type="button"
-          class="panel-action"
-          title="用前景色填充選區，寫進當前圖層（Alt+Backspace）"
-          :disabled="!canFill"
-          @click="onFill"
-        >
-          <PaintBucket :size="14" />
-        </button>
-        <button
-          type="button"
-          class="panel-action"
-          title="新增圖層"
-          :disabled="!editor.currentPageId"
-          @click="onAddLayer"
-        >
-          <FilePlus :size="14" />
-        </button>
-        <button
-          type="button"
-          class="panel-action"
-          title="匯入圖片成新圖層（也可以拖進畫布，或 Ctrl+V 貼上）"
-          :disabled="!editor.currentPageId"
-          @click="imagePicker?.click()"
-        >
-          <ImagePlus :size="14" />
-        </button>
-        <input ref="imagePicker" type="file" accept="image/*" multiple hidden @change="onPickImages" />
-        <button
-          type="button"
-          class="panel-action"
-          title="複製圖層；有選區時拷貝選區內容成新圖層（Ctrl+J）"
-          :disabled="!canDuplicate && !pixels.liftsSelection.value"
-          @click="onDuplicate"
-        >
-          <Copy :size="14" />
-        </button>
-        <button
-          type="button"
-          class="panel-action"
-          title="合併圖層（Ctrl+E）。只吃點陣圖層，以及整包都是點陣的資料夾"
-          :disabled="!canMerge"
-          @click="onMerge"
-        >
-          <Combine :size="14" />
-        </button>
-        <button
-          type="button"
-          class="panel-action"
-          title="新增資料夾"
-          :disabled="!editor.currentPageId"
-          @click="onAddFolder"
-        >
-          <FolderPlus :size="14" />
-        </button>
-        <!--
-          Delete used to be the only way to take a layer away, and it now
-          answers to the selection's pixels first — as it does in Photoshop,
-          which has this button for the same reason. Without it, deleting a
-          layer would mean deselecting first.
-        -->
-        <button
-          type="button"
-          class="panel-action ml-auto"
-          title="刪除圖層（Delete，沒有選區時）"
-          :disabled="editor.selectedIds.size === 0"
-          @click="editor.deleteSelection()"
-        >
-          <Trash2 :size="14" />
-        </button>
+      <div v-if="actionColumn.shown.value === 'actions'" class="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <ToolBoard />
       </div>
-
-      <!--
-        Only the one showing is mounted. The list registers a window
-        shortcut for its search box, and one left listening while hidden
-        would put the caret somewhere nobody can see.
-      -->
-      <LayerTree v-if="preferences.prefs.sidePanel === 'layers'" class="min-h-0 flex-1" />
-      <LabelList v-else class="min-h-0 flex-1" />
+      <!-- Kept mounted so the picker keeps its catalogue and scroll. -->
+      <div v-show="actionColumn.shown.value === 'font'" class="flex min-h-0 min-w-0 flex-1 flex-col">
+        <FontPickerOverlay />
+      </div>
     </DockColumn>
 
     <DockColumn id="translate.side" edge="end" :default-width="400" class="border-l border-border bg-card">
-      <TranslateSidebar />
+      <SplitterGroup
+        direction="vertical"
+        class="min-h-0 flex-1"
+        auto-save-id="translate:right:v1"
+        :storage="preferences.panelStorage"
+      >
+        <SplitterPanel :order="1" :default-size="45" :min-size="15" class="flex min-h-0 flex-col">
+          <div class="flex h-7 shrink-0 items-center px-2 text-xs font-medium text-foreground select-none">圖層</div>
+
+          <PageNav />
+
+          <div
+            class="flex h-7 shrink-0 items-center gap-px border-b border-border px-1 select-none"
+          >
+            <button
+              type="button"
+              class="panel-action"
+              title="用前景色填充選區，寫進當前圖層（Alt+Backspace）"
+              :disabled="!canFill"
+              @click="onFill"
+            >
+              <PaintBucket :size="14" />
+            </button>
+            <button
+              type="button"
+              class="panel-action"
+              title="新增圖層"
+              :disabled="!editor.currentPageId"
+              @click="onAddLayer"
+            >
+              <FilePlus :size="14" />
+            </button>
+            <button
+              type="button"
+              class="panel-action"
+              title="匯入圖片成新圖層（也可以拖進畫布，或 Ctrl+V 貼上）"
+              :disabled="!editor.currentPageId"
+              @click="imagePicker?.click()"
+            >
+              <ImagePlus :size="14" />
+            </button>
+            <input ref="imagePicker" type="file" accept="image/*" multiple hidden @change="onPickImages" />
+            <button
+              type="button"
+              class="panel-action"
+              title="複製圖層；有選區時拷貝選區內容成新圖層（Ctrl+J）"
+              :disabled="!canDuplicate && !pixels.liftsSelection.value"
+              @click="onDuplicate"
+            >
+              <Copy :size="14" />
+            </button>
+            <button
+              type="button"
+              class="panel-action"
+              title="合併圖層（Ctrl+E）。只吃點陣圖層，以及整包都是點陣的資料夾"
+              :disabled="!canMerge"
+              @click="onMerge"
+            >
+              <Combine :size="14" />
+            </button>
+            <button
+              type="button"
+              class="panel-action"
+              title="新增資料夾"
+              :disabled="!editor.currentPageId"
+              @click="onAddFolder"
+            >
+              <FolderPlus :size="14" />
+            </button>
+            <!--
+              Delete used to be the only way to take a layer away, and it now
+              answers to the selection's pixels first — as it does in Photoshop,
+              which has this button for the same reason. Without it, deleting a
+              layer would mean deselecting first.
+            -->
+            <button
+              type="button"
+              class="panel-action ml-auto"
+              title="刪除圖層（Delete，沒有選區時）"
+              :disabled="editor.selectedIds.size === 0"
+              @click="editor.deleteSelection()"
+            >
+              <Trash2 :size="14" />
+            </button>
+          </div>
+
+          <LayerTree class="min-h-0 flex-1" />
+        </SplitterPanel>
+
+        <ResizeHandle />
+
+        <SplitterPanel :order="2" :default-size="55" :min-size="20" class="flex min-h-0 flex-col">
+          <TranslateSidebar />
+        </SplitterPanel>
+      </SplitterGroup>
     </DockColumn>
   </div>
 </template>
@@ -150,13 +140,17 @@ import {
   Trash2,
 } from '@lucide/vue'
 import { useTemplateRef } from 'vue'
+import { SplitterGroup, SplitterPanel } from 'reka-ui'
 import DockColumn from '@/components/dock/DockColumn.vue'
 import { CENTER_MIN, floorWidth } from '@/components/dock/dock'
 import CanvasBottomBar from '@/components/CanvasBottomBar.vue'
 import CanvasView from '@/components/CanvasView.vue'
-import LabelList from '@/components/LabelList.vue'
 import LayerTree from '@/components/LayerTree.vue'
 import PageNav from '@/components/PageNav.vue'
+import ResizeHandle from '@/components/ResizeHandle.vue'
+import FontPickerOverlay from '@/components/FontPickerOverlay.vue'
+import { useActionColumn, type ActionColumnView } from '@/composables/useActionColumn'
+import ToolBoard from '@/modes/ToolBoard.vue'
 import TranslateSidebar from '@/modes/TranslateSidebar.vue'
 import { useFillSelection } from '@/composables/useFillSelection'
 import { useImportImage } from '@/composables/useImportImage'
@@ -168,18 +162,17 @@ import { useProjectStore } from '@/stores/projectStore'
 import type { GroupLayerEntry, RasterLayerEntry } from '@shared/page/types'
 import { generateId } from '@shared/page/schema'
 import { everyEntry } from '@shared/page/trees'
-import type { SidePanel } from '@shared/preferences/types'
 import { nextAutoName } from '@/lib/autoName'
-import { onWheelTabs } from '@/lib/wheelTabs'
 
-const TABS: { panel: SidePanel; title: string }[] = [
-  { panel: 'layers', title: '圖層' },
-  { panel: 'labels', title: '文本' },
+const ACTION_TABS: { view: ActionColumnView; title: string }[] = [
+  { view: 'actions', title: '動作' },
+  { view: 'font', title: '字型' },
 ]
 
 const project = useProjectStore()
 const editor = useEditorStore()
 const preferences = usePreferencesStore()
+const actionColumn = useActionColumn()
 const { canFill, fillSelection } = useFillSelection()
 const { canMerge, canDuplicate, mergeBySelection, duplicateLayer } = useMergeLayers()
 const pixels = useSelectionPixels()

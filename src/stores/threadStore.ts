@@ -28,7 +28,7 @@ export const useThreadStore = defineStore('threads', () => {
   const file = ref<ThreadsFile>({ version: 1, told: 0, threads: [] })
   /** Session state, as the OCR boxes' switch is: whether the canvas pins threads to their blocks. */
   const audit = ref(false)
-  /** The block whose thread the audit tab shows, or null for the list of every thread. */
+  /** The block whose thread card is open, or null when none is. */
   const selected = ref<string | null>(null)
   let loadedFor: string | null = null
   /** The open project's read of threads.json; nothing is written for it until this settles. */
@@ -132,7 +132,7 @@ export const useThreadStore = defineStore('threads', () => {
     t.entries.push({ ...stamp(who), kind: 'resolve' })
   }
 
-  /** The thread the audit tab shows: the selected block's, made on the spot when it has none yet. */
+  /** The thread the card shows: the selected block's, made on the spot when it has none yet. */
   const current = computed(() => {
     if (selected.value === null) return null
     const held = byBlock.value.get(selected.value)

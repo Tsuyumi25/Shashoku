@@ -12,7 +12,7 @@
       :title="isOpen(p.thread) ? '這一塊有未結的串' : '這一塊的串已結'"
       :style="{ left: `${p.frame.x + p.frame.w}px`, top: `${p.frame.y}px`, fontSize: `${basePx * 0.55}px` }"
       @pointerdown.stop
-      @click="open(p.thread.blockId)"
+      @click="open(p.thread)"
     >
       {{ p.thread.entries.filter((e) => e.kind === 'note').length || '' }}
     </button>
@@ -24,7 +24,7 @@ import { computed } from 'vue'
 import type { Box } from '@shared/ocr/places'
 import type { TextLayerEntry } from '@shared/page/types'
 import { shownCodeOf } from '@shared/page/units'
-import { isOpen } from '@shared/threads/threads'
+import { isOpen, type Thread } from '@shared/threads/threads'
 import { useLeftColumn } from '@/composables/useLeftColumn'
 import { flipOf } from '@/lib/flip'
 import { drawnLabel } from '@/lib/labelRaster'
@@ -57,9 +57,11 @@ const placed = computed(() =>
     }),
 )
 
-function open(blockId: string) {
-  threads.selected = blockId
-  column.show('audit')
+function open(thread: Thread) {
+  column.show('text')
+  if (editor.textSide !== thread.side) editor.setTextSide(thread.side)
+  editor.revealLabel(thread.pageId, thread.blockId)
+  threads.selected = thread.blockId
 }
 </script>
 

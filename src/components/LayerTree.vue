@@ -1,5 +1,5 @@
 <template>
-  <div data-region="list" class="flex h-full min-h-0 flex-col select-none">
+  <div data-region="list" data-list="layers" class="flex h-full min-h-0 flex-col select-none">
     <div class="min-h-0 flex-1 overflow-y-auto" @dragover.prevent @drop.prevent="onDrop">
       <div v-if="rows.length === 0" class="px-2 py-4 text-center text-xs text-muted-foreground">
         {{ editor.currentPageId ? '本頁沒有圖層' : '尚未開啟頁面' }}
@@ -8,7 +8,7 @@
       <div
         v-for="row in rows"
         :key="row.entry.id"
-        :draggable="renaming?.id !== row.entry.id && !isEditingText(row) && !isRowLocked(row)"
+        :draggable="renaming?.id !== row.entry.id && !isRowLocked(row)"
         class="relative flex min-h-7 items-center gap-1 border-b border-border/40 pr-1"
         :class="[
           isSelected(row.entry.id) ? 'bg-accent/50' : 'hover:bg-secondary/40',
@@ -137,20 +137,6 @@
           @blur="commitRename"
         />
         <!--
-          A text object's name is its words, so opening it here opens the same
-          edit the label list and the canvas share.
-        -->
-        <CodeEditField
-          v-else-if="isEditingText(row)"
-          class="min-w-0 flex-1 py-1 text-xs"
-          :value="textCode(row)"
-          :placeholder="editor.textSide === 'source' ? '(沒有原文)' : '(未翻譯)'"
-          @click.stop
-          @dblclick.stop
-          @key="onTextKey"
-          @blur="onTextBlur(row, $event)"
-        />
-        <!--
           A text object says all of its words, line breaks included, as the
           label list does: a first line cut short hides the part being checked.
         -->
@@ -248,12 +234,11 @@ import { shownCodeOf, shownLinesOf } from '@shared/page/units'
 import { plainOf } from '@shared/page/markup'
 import { layersDirOf } from '@shared/ssk/constants'
 import CanvasMenu from '@/components/CanvasMenu.vue'
-import CodeEditField from '@/components/CodeEditField.vue'
+import { useLeftColumn } from '@/composables/useLeftColumn'
 import { LAYER_ORDER_MENU, restackOf } from '@/lib/layerOrderMenu'
 import { useUnitMenu } from '@/composables/useUnitMenu'
 import LayerThumb from '@/components/LayerThumb.vue'
 import { useLayerContentSelection } from '@/composables/useLayerContentSelection'
-import { useMarkupSession } from '@/composables/useMarkupSession'
 import { textWriter } from '@/composables/useTextEditSurface'
 import { familyIsMissing, missingFamilyLabel } from '@/lib/labelRaster'
 import { dropTargetFor, flattenLayerRows, type LayerTreeRow } from '@/lib/layerRows'
@@ -263,7 +248,7 @@ import { useProjectStore } from '@/stores/projectStore'
 
 const project = useProjectStore()
 const editor = useEditorStore()
-const markup = useMarkupSession()
+const column = useLeftColumn()
 
 /**
  * The open page only. The tree is about how this page stacks, which is a
@@ -452,17 +437,17 @@ function isRowLocked(row: LayerTreeRow): boolean {
 const renaming = ref<{ id: string; draft: string } | null>(null)
 const renameEls = useTemplateRef<HTMLInputElement[]>('renameEl')
 
-function isEditingText(row: LayerTreeRow): boolean {
-  const pending = editor.pendingTextEdit
-  return row.entry.kind === 'text' && pending?.pageId === editor.currentPageId && pending?.labelId === row.entry.id
-}
-
 function textCode(row: LayerTreeRow): string {
   const pageId = editor.currentPageId
   const block = pageId === null ? undefined : project.blockById(pageId, row.entry.id)
   return block === undefined ? '' : shownCodeOf(block)
 }
 
+/**
+ * A text object's name is its words, so opening it opens them in the text
+ * list: one session has one code field, and a second one here would take the
+ * keyboard from it.
+ */
 function onNameOpen(row: LayerTreeRow) {
   const pageId = editor.currentPageId
   if (row.entry.kind !== 'text') {
@@ -470,23 +455,10 @@ function onNameOpen(row: LayerTreeRow) {
     return
   }
   if (pageId === null || isRowLocked(row)) return
+  column.show('text')
   editor.revealLabel(pageId, row.entry.id)
   editor.beginTextEdit(pageId, row.entry.id, textCode(row))
   textWriter.value = 'code'
-}
-
-function onTextKey(e: KeyboardEvent) {
-  if (e.key === 'Escape') {
-    e.preventDefault()
-    editor.commitTextEdit()
-  }
-}
-
-/** The canvas's box and the bar over the selection are the same edit, so leaving to them is not leaving. */
-function onTextBlur(row: LayerTreeRow, e: FocusEvent) {
-  if (!isEditingText(row)) return
-  if (markup.keepsSession(e.relatedTarget)) return
-  editor.commitTextEdit()
 }
 
 async function beginRename(row: LayerTreeRow) {

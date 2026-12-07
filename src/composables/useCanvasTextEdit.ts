@@ -5,7 +5,7 @@ import type { TextLayerEntry } from '@shared/page/types'
 import { plainEditSurface, textWriter } from '@/composables/useTextEditSurface'
 import { useEditorStore } from '@/stores/editorStore'
 import { useNoticeStore } from '@/stores/noticeStore'
-import { usePreferencesStore } from '@/stores/preferencesStore'
+import { useLeftColumn } from '@/composables/useLeftColumn'
 import { useProjectStore } from '@/stores/projectStore'
 
 /**
@@ -20,7 +20,7 @@ export function useCanvasTextEdit() {
   const project = useProjectStore()
   const editor = useEditorStore()
   const notices = useNoticeStore()
-  const preferences = usePreferencesStore()
+  const column = useLeftColumn()
 
   /** Which label on the open page is being typed into, if any. */
   const editingId = computed(() => {
@@ -80,15 +80,14 @@ export function useCanvasTextEdit() {
    * by: it is the code the canvas is a rendering of, and a click on it takes
    * the keyboard back without anything being handed over.
    *
-   * ⚠️ Transitional: the translation list is still brought up, so the body
-   * being typed into is readable as code while it is typed. The line that
-   * switches panels goes when the tree and the list become one panel.
+   * The text tab is brought up, so the body being typed into is readable as
+   * code while it is typed.
    */
   async function enterAt(pageId: string, label: TextLayerEntry, index: number): Promise<void> {
     if (refuse(pageId, label)) return
     const page = project.pageById(pageId)?.page
     if (page === undefined) return
-    preferences.setSidePanel('labels')
+    column.show('text')
     editor.revealLabel(pageId, label.id)
     editor.beginTextEdit(pageId, label.id, shownCodeOf(label))
     textWriter.value = 'plain'

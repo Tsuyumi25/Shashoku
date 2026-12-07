@@ -26,17 +26,15 @@
             a trip to the other side.
           -->
           <!--
-            What to give the selection, the whole column: the chapter's own
-            materials, or the fonts. The font stays mounted so the picker keeps
-            its catalogue and scroll.
+            The chapter's text, or the materials to give it. The list is
+            mounted only while it shows: it registers a window shortcut for its
+            search box, and one left listening while hidden would put the caret
+            somewhere nobody can see.
           -->
           <div v-show="ui.view === 'editor'" class="flex min-h-0 flex-1 flex-col">
             <LibraryTabs />
-            <div v-show="column.shown.value === 'font'" class="flex min-h-0 min-w-0 flex-1 flex-col">
-              <FontPickerOverlay />
-            </div>
-            <ObjectShelf v-if="column.shown.value === 'materials'" class="min-h-0 flex-1" />
-            <AuditPanel v-if="column.shown.value === 'audit'" class="min-h-0 flex-1" />
+            <LabelList v-if="column.shown.value === 'text'" class="min-h-0 flex-1" />
+            <ObjectShelf v-else class="min-h-0 flex-1" />
           </div>
           <LibrarySidebar v-show="ui.view === 'library'" @dragover="drop.onDragOver" @drop="drop.onDrop" />
           <FontLibrarySidebar v-if="ui.view === 'fonts'" />
@@ -91,6 +89,7 @@
     <PageManager />
     <NewProjectDialog />
     <EffectsPanel v-if="ui.view === 'editor'" />
+    <ThreadCard v-if="ui.view === 'editor'" />
   </div>
 </template>
 
@@ -101,12 +100,12 @@ import DockColumn from '@/components/dock/DockColumn.vue'
 import { CENTER_MIN, LAYOUT_MIN, TOOL_RAIL, centerMinWith, floorWidth } from '@/components/dock/dock'
 import ActionSearchProbe from '@/components/ActionSearchProbe.vue'
 import EffectsPanel from '@/components/EffectsPanel.vue'
+import ThreadCard from '@/components/ThreadCard.vue'
 import ExportPanel from '@/components/ExportPanel.vue'
 import ExportPreview from '@/components/ExportPreview.vue'
+import LabelList from '@/components/LabelList.vue'
 import LibraryTabs from '@/components/materials/LibraryTabs.vue'
 import ObjectShelf from '@/components/materials/ObjectShelf.vue'
-import AuditPanel from '@/components/AuditPanel.vue'
-import FontPickerOverlay from '@/components/FontPickerOverlay.vue'
 import FontLibraryList from '@/components/fontLibrary/FontLibraryList.vue'
 import FontLibrarySidebar from '@/components/fontLibrary/FontLibrarySidebar.vue'
 import LibraryInfo from '@/components/library/LibraryInfo.vue'
@@ -123,6 +122,7 @@ import { useCloseSettle } from '@/composables/useCloseSettle'
 import { useFillSelection } from '@/composables/useFillSelection'
 import { useFontPicker } from '@/composables/useFontPicker'
 import { useLeftColumn } from '@/composables/useLeftColumn'
+import { useActionColumn } from '@/composables/useActionColumn'
 import { useMergeLayers } from '@/composables/useMergeLayers'
 import { useNewProjectDrop } from '@/composables/useNewProjectDrop'
 import { useOpenProject } from '@/composables/useOpenProject'
@@ -159,11 +159,12 @@ watch(
 const drop = useNewProjectDrop()
 const fontPicker = useFontPicker()
 const column = useLeftColumn()
-// The font picker's own "open" follows the column, and "choose a font" from
-// anywhere brings the column back to fonts.
-watch(column.shown, (view) => (fontPicker.isOpen.value = view === 'font'), { immediate: true })
+const actionColumn = useActionColumn()
+// The font picker's own "open" follows the tab, and "choose a font" from
+// anywhere brings the tab back to fonts.
+watch(actionColumn.shown, (view) => (fontPicker.isOpen.value = view === 'font'), { immediate: true })
 watch(fontPicker.isOpen, (open) => {
-  if (open) column.show('font')
+  if (open) actionColumn.show('font')
 })
 const fill = useFillSelection()
 const merge = useMergeLayers()
@@ -364,15 +365,26 @@ const ARROW_STEPS: Record<string, { x: number; y: number }> = {
  * Where the hand last pressed, which is what the arrows answer to: the page
  * means the objects on it, a list means its rows and the pages. Anywhere else
  * leaves the answer as it was.
+ *
+ * Both lists are on screen at once, so the one the arrows walk is the one last
+ * pressed — kept apart from the canvas, which the arrows leave for a list again
+ * once nothing on the page is selected.
  */
 let lastPressed: 'canvas' | 'list' = 'list'
+let lastList: 'layers' | 'labels' = 'labels'
 useEventListener(
   window,
   'pointerdown',
   (e: PointerEvent) => {
     if (!(e.target instanceof Element)) return
-    if (e.target.closest('[data-region="canvas"]')) lastPressed = 'canvas'
-    else if (e.target.closest('[data-region="list"]')) lastPressed = 'list'
+    if (e.target.closest('[data-region="canvas"]')) {
+      lastPressed = 'canvas'
+      return
+    }
+    const list = e.target.closest('[data-region="list"]')?.getAttribute('data-list')
+    if (list !== 'layers' && list !== 'labels') return
+    lastPressed = 'list'
+    lastList = list
   },
   { capture: true },
 )
@@ -383,16 +395,9 @@ useEventListener(window, 'keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return
   if (ownsKeyboard(document.activeElement)) return
 
-  /**
-   * Which list the arrows walk is whichever one is on screen. They used to be
-   * dispatched by what the cursor was standing on, because both lists were up
-   * at once and there was nothing else to go by — which left the case where an
-   * object picked in the tree handed the arrows to the other panel. One list at
-   * a time makes the question answerable, and that case disappears with it.
-   */
   const byRow = (offset: number) => {
     e.preventDefault()
-    if (preferences.prefs.sidePanel === 'layers') editor.selectLayerBy(offset)
+    if (lastList === 'layers') editor.selectLayerBy(offset)
     else editor.selectLabelBy(offset)
   }
 

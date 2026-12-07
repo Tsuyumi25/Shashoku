@@ -94,13 +94,28 @@
       </div>
     </div>
 
+    <button
+      v-if="typedBlock !== null"
+      type="button"
+      class="audit-btn"
+      :class="thread && (isOpen(thread) ? 'audit-open' : 'audit-done')"
+      :data-audit-block="typedBlock"
+      title="這一句的審計串"
+      @mousedown.stop
+      @dblclick.stop
+      @click.stop="toggleThread"
+    >
+      <MessageSquare :size="12" />
+      <span v-if="noteCount > 0">{{ noteCount }}</span>
+    </button>
+
     <LabelTagPicker v-if="row.kind === 'label'" :row="row" :disabled="locked" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, useTemplateRef } from 'vue'
-import { Lock } from '@lucide/vue'
+import { Lock, MessageSquare } from '@lucide/vue'
 import CodeEditField from '@/components/CodeEditField.vue'
 import LabelTagPicker from '@/components/labelList/LabelTagPicker.vue'
 import TypedWords from '@/components/labelList/TypedWords.vue'
@@ -108,11 +123,13 @@ import { rowId, rowSelected, type ListRow } from '@/lib/labelRows'
 import { tagColor, tagsInRegistryOrder } from '@shared/tags/set'
 import { codeSelection, parseMarkup } from '@shared/page/markup'
 import { shownCodeOf } from '@shared/page/units'
+import { isOpen } from '@shared/threads/threads'
 import { ownsKeyboard } from '@/lib/typingSurface'
 import { codeEditSurface, textWriter } from '@/composables/useTextEditSurface'
 import { useMarkupSession } from '@/composables/useMarkupSession'
 import { useEditorStore } from '@/stores/editorStore'
 import { useProjectStore } from '@/stores/projectStore'
+import { useThreadStore } from '@/stores/threadStore'
 
 /**
  * One row of the label list, drawn apart from the list.
@@ -134,6 +151,7 @@ const emit = defineEmits<{ pick: [MouseEvent]; menu: [MouseEvent]; inputKey: [Ke
 const project = useProjectStore()
 const editor = useEditorStore()
 const markup = useMarkupSession()
+const threads = useThreadStore()
 
 /**
  * The one block a row is typed into. A translation set in several is typed into
@@ -295,6 +313,16 @@ function onBlur(e: FocusEvent) {
   if (markup.keepsSession(e.relatedTarget)) return
   editor.commitTextEdit()
 }
+
+const thread = computed(() => (typedBlock.value === null ? undefined : threads.byBlock.get(typedBlock.value)))
+
+const noteCount = computed(() => thread.value?.entries.filter((e) => e.kind === 'note').length ?? 0)
+
+function toggleThread() {
+  const block = typedBlock.value
+  if (block === null) return
+  threads.selected = threads.selected === block ? null : block
+}
 </script>
 
 <style scoped>
@@ -323,5 +351,36 @@ function onBlur(e: FocusEvent) {
   border-radius: 0.25rem;
   background: oklch(0.97 0.004 95);
   box-sizing: border-box;
+}
+
+/* Only where there is a thread to say so, or under the hand. */
+.audit-btn {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.125rem;
+  height: 1.25rem;
+  padding: 0 0.25rem;
+  border-radius: 0.375rem;
+  font-size: 0.6875rem;
+  color: var(--muted-foreground);
+  opacity: 0;
+}
+.row-content:hover .audit-btn,
+.audit-open,
+.audit-done {
+  opacity: 1;
+}
+.audit-btn:hover {
+  background: var(--secondary);
+  color: var(--foreground);
+}
+.audit-open,
+.audit-open:hover {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.audit-done {
+  border: 1px solid var(--border);
 }
 </style>
