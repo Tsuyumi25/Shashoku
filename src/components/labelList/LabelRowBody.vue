@@ -70,8 +70,12 @@
         rows below say the whole of it, and saying it twice would cost the row a
         line of height for a line nobody needs.
       -->
+      <!-- Hidden rather than unmounted while typed into, so leaving the edit shows it at once. -->
+      <div v-if="readsAlone && typedEntry && !blank" v-show="!editing" class="typed-paper">
+        <TypedWords ref="typedWords" :entry="typedEntry" />
+      </div>
       <pre
-        v-if="showsReading"
+        v-else-if="showsReading"
         class="reading text-sm leading-snug whitespace-pre-wrap"
         :class="blank && 'text-muted-foreground/50'"
       >{{ preview }}<br v-if="endsOnABreak" /></pre>
@@ -95,15 +99,17 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, useTemplateRef } from 'vue'
 import { Lock } from '@lucide/vue'
 import CodeEditField from '@/components/CodeEditField.vue'
 import LabelTagPicker from '@/components/labelList/LabelTagPicker.vue'
+import TypedWords from '@/components/labelList/TypedWords.vue'
 import { rowId, rowSelected, type ListRow } from '@/lib/labelRows'
 import { tagColor, tagsInRegistryOrder } from '@shared/tags/set'
+import { codeSelection, parseMarkup } from '@shared/page/markup'
 import { shownCodeOf } from '@shared/page/units'
 import { ownsKeyboard } from '@/lib/typingSurface'
-import { textWriter } from '@/composables/useTextEditSurface'
+import { codeEditSurface, textWriter } from '@/composables/useTextEditSurface'
 import { useMarkupSession } from '@/composables/useMarkupSession'
 import { useEditorStore } from '@/stores/editorStore'
 import { useProjectStore } from '@/stores/projectStore'
@@ -183,11 +189,14 @@ const indent = computed(() => {
  * rather than off the row: a row of a split translation carries every block
  * joined, and the box writes into one of them.
  */
-const code = computed(() => {
+const typedEntry = computed(() => {
   const block = typedBlock.value
-  const entry = block === null ? undefined : project.blockById(props.row.pageId, block)
-  return entry === undefined ? '' : shownCodeOf(entry)
+  return block === null ? undefined : project.blockById(props.row.pageId, block)
 })
+
+const code = computed(() => (typedEntry.value === undefined ? '' : shownCodeOf(typedEntry.value)))
+
+const typedWords = useTemplateRef<InstanceType<typeof TypedWords>>('typedWords')
 
 const blankLabel = computed(() => (editor.textSide === 'source' ? '(沒有原文)' : '(未翻譯)'))
 
@@ -218,10 +227,9 @@ const preview = computed(() => {
  */
 const endsOnABreak = computed(() => preview.value.endsWith('\n'))
 
-const showsReading = computed(() => {
-  const row = props.row
-  return !editing.value && (row.kind === 'block' || row.blocks.length < 2)
-})
+const readsAlone = computed(() => props.row.kind === 'block' || props.row.blocks.length < 2)
+
+const showsReading = computed(() => !editing.value && readsAlone.value)
 
 const tags = computed(() =>
   props.row.kind === 'label' ? tagsInRegistryOrder(props.row.tags, project.header.tags) : [],
@@ -239,12 +247,19 @@ function onDown(e: MouseEvent) {
  * follows from where the work was started, which is the one thing that says
  * where the user is looking.
  */
-function open() {
+function open(e?: MouseEvent) {
   const block = typedBlock.value
   if (block === null) return
+  const at = e === undefined ? null : (typedWords.value?.indexAt(e.clientX, e.clientY) ?? null)
   editor.revealLabel(props.row.pageId, block)
   editor.beginTextEdit(props.row.pageId, block, code.value)
   textWriter.value = 'code'
+  if (at === null) return
+  // After the box mounts: a range set before there is a box lands on nothing.
+  void nextTick(() => {
+    const { start, end } = codeSelection(parseMarkup(code.value), at, at)
+    codeEditSurface.setRange(start, end)
+  })
 }
 
 /**
@@ -297,5 +312,16 @@ function onBlur(e: FocusEvent) {
   font-family: inherit;
   font-feature-settings: inherit;
   font-variation-settings: inherit;
+}
+
+/* The words keep their own colours, so they stand on paper whatever the panel's theme. */
+.typed-paper {
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 0.125rem;
+  padding: 0.25rem 0.375rem;
+  border-radius: 0.25rem;
+  background: oklch(0.97 0.004 95);
+  box-sizing: border-box;
 }
 </style>
