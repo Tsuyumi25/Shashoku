@@ -126,7 +126,7 @@ import { codeSelection, parseMarkup } from '@shared/page/markup'
 import { shownCodeOf } from '@shared/page/units'
 import { isOpen } from '@shared/threads/threads'
 import { ownsKeyboard } from '@/lib/typingSurface'
-import { codeEditSurface, textWriter } from '@/composables/useTextEditSurface'
+import { codeEditSurface, codeFieldHost, textWriter } from '@/composables/useTextEditSurface'
 import { useMarkupSession } from '@/composables/useMarkupSession'
 import { useEditorStore } from '@/stores/editorStore'
 import { useProjectStore } from '@/stores/projectStore'
@@ -166,14 +166,15 @@ const typedBlock = computed(() => {
 })
 
 /**
- * A row is being typed into when the editing session names it. There is no
- * second flag for "this row is in the input layer" — the session is that state,
- * and holding it in two places is how the two drift apart.
+ * A row is being typed into when the editing session names it and the list
+ * holds the code field for it. There is no second flag for "this row is in the
+ * input layer" — the session is that state, and holding it in two places is
+ * how the two drift apart.
  */
 const editing = computed(() => {
   const pending = editor.pendingTextEdit
   const block = typedBlock.value
-  return block !== null && pending?.pageId === props.row.pageId && pending.labelId === block
+  return codeFieldHost.value === 'labels' && block !== null && pending?.pageId === props.row.pageId && pending.labelId === block
 })
 
 const selected = computed(() => rowSelected(props.row, editor.selectedIds))
@@ -276,6 +277,7 @@ function open(e?: MouseEvent) {
   const at = e === undefined ? null : (typedWords.value?.indexAt(e.clientX, e.clientY) ?? null)
   editor.revealLabel(props.row.pageId, block)
   editor.beginTextEdit(props.row.pageId, block, code.value)
+  codeFieldHost.value = 'labels'
   textWriter.value = 'code'
   if (at === null) return
   // After the box mounts: a range set before there is a box lands on nothing.

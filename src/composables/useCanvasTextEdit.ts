@@ -2,7 +2,7 @@ import { computed, nextTick } from 'vue'
 import { shownCodeOf } from '@shared/page/units'
 import { isHidden, isLocked } from '@shared/page/tree'
 import type { TextLayerEntry } from '@shared/page/types'
-import { plainEditSurface, textWriter } from '@/composables/useTextEditSurface'
+import { codeFieldHost, plainEditSurface, textWriter } from '@/composables/useTextEditSurface'
 import { useEditorStore } from '@/stores/editorStore'
 import { useNoticeStore } from '@/stores/noticeStore'
 import { useLeftColumn } from '@/composables/useLeftColumn'
@@ -90,6 +90,7 @@ export function useCanvasTextEdit() {
     column.show('text')
     editor.revealLabel(pageId, label.id)
     editor.beginTextEdit(pageId, label.id, shownCodeOf(label))
+    codeFieldHost.value = 'labels'
     textWriter.value = 'plain'
     const field = await fieldAppears()
     if (field === null) return

@@ -190,6 +190,14 @@ export type TextWriter = 'code' | 'plain'
 export const textWriter = ref<TextWriter>('code')
 
 /**
+ * Which list draws the code field while a body is typed into. Both lists are
+ * on screen at once, and two fields for one session take the keyboard from
+ * each other on every render, so the list the edit was opened from holds it
+ * and the other shows the words.
+ */
+export const codeFieldHost = ref<'labels' | 'layers'>('labels')
+
+/**
  * The translation list's box, holding the code with its tags in it. Shared
  * because the row that holds it and the canvas that projects its caret are
  * different components looking at the same selection.
