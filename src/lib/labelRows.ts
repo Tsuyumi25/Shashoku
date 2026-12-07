@@ -118,8 +118,10 @@ export function buildLabelRows(
   side: TextSide,
   face: string,
   query = '',
+  keep?: (row: LabelRow) => boolean,
 ): ChapterRow[] {
   const needle = query.trim().toLowerCase()
+  const narrowed = needle !== '' || keep !== undefined
   const other: TextSide = side === 'source' ? 'translation' : 'source'
   const rows: ChapterRow[] = []
   for (const [at, file] of files.entries()) {
@@ -129,29 +131,18 @@ export function buildLabelRows(
     // Searching what the page will say rather than what is on the artwork: the
     // question a search answers is where a line of the translation went, and
     // that is the same question whichever side is open.
-    const shown =
+    const searched =
       needle === ''
         ? all
         : all.filter((row) =>
             projectionOf(page, row.unit, 'translation').toLowerCase().includes(needle),
           )
-    // A page nothing matches on is not a page with an empty result. It is not
-    // one of the places the answer is, so it is not one of the places shown.
-    if (needle !== '' && shown.length === 0) continue
-
-    rows.push({
-      kind: 'page',
-      key: `page/${file.pageId}`,
-      pageId: file.pageId,
-      name: file.page.name,
-      position: at + 1,
-      count: shown.length,
-    })
-    for (const row of shown) {
+    const shown: ChapterRow[] = []
+    for (const row of searched) {
       const blocks = blocksOf(page, row.unit, side)
       // Filtering hides rows; it does not renumber the page or move anything.
       const index = numbering.get(row.unit.id) ?? 0
-      rows.push({
+      const label: LabelRow = {
         kind: 'label',
         key: `label/${file.pageId}/${row.unit.id}`,
         pageId: file.pageId,
@@ -165,10 +156,12 @@ export function buildLabelRows(
         lane: row.lane,
         parents: row.parents,
         carries: row.carries,
-      })
+      }
+      if (keep !== undefined && !keep(label)) continue
+      shown.push(label)
       if (blocks.length < 2) continue
       blocks.forEach((block) => {
-        rows.push({
+        shown.push({
           kind: 'block',
           key: `block/${file.pageId}/${block.id}`,
           pageId: file.pageId,
@@ -180,6 +173,11 @@ export function buildLabelRows(
         })
       })
     }
+    const count = shown.filter((row) => row.kind === 'label').length
+    // A page nothing matches on is not a page with an empty result. It is not
+    // one of the places the answer is, so it is not one of the places shown.
+    if (narrowed && count === 0) continue
+    rows.push({ kind: 'page', key: `page/${file.pageId}`, pageId: file.pageId, name: file.page.name, position: at + 1, count }, ...shown)
   }
   return rows
 }

@@ -1,5 +1,6 @@
 <template>
   <div data-region="list" data-list="labels" class="flex h-full min-h-0 flex-col">
+  <LabelFilterBox ref="filterBox" @leave="onSearchLeave" />
   <!--
     Every row rendered, not a window onto them. A chapter's translations are
     hundreds of rows, not an unbounded feed, and dragging needs the real list:
@@ -90,33 +91,12 @@
       </div>
     </div>
   </div>
-    <div class="flex h-7 shrink-0 items-center gap-1.5 border-t border-border px-2">
-      <Search :size="12" class="shrink-0 text-muted-foreground" />
-      <input
-        ref="searchEl"
-        v-model="query"
-        spellcheck="false"
-        placeholder="搜尋文本"
-        class="min-w-0 flex-1 bg-transparent text-xs focus:outline-none placeholder:text-muted-foreground/50"
-        @keydown="onSearchKey"
-      />
-      <button
-        v-if="query.length > 0"
-        type="button"
-        class="flex h-4 w-4 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-secondary hover:text-foreground"
-        title="清除搜尋"
-        @click="query = ''"
-      >
-        <X :size="12" />
-      </button>
-    </div>
   <CanvasMenu :at="rowMenuAt" :items="ROW_MENU" @pick="onRowMenuPick" @close="closeRowMenu" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
-import { Search, X } from '@lucide/vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import Draggable from 'vuedraggable'
 import CanvasMenu, { type MenuItem } from '@/components/CanvasMenu.vue'
 import { LAYER_ORDER_MENU, restackOf } from '@/lib/layerOrderMenu'
@@ -124,6 +104,7 @@ import { useUnitMenu } from '@/composables/useUnitMenu'
 import LabelPageHeading from '@/components/labelList/LabelPageHeading.vue'
 import LabelRailCell from '@/components/labelList/LabelRailCell.vue'
 import LabelRowBody from '@/components/labelList/LabelRowBody.vue'
+import LabelFilterBox from '@/components/labelList/LabelFilterBox.vue'
 import { generateId } from '@shared/page/schema'
 import {
   dropAt,
@@ -151,17 +132,7 @@ const editor = useEditorStore()
  */
 const rows = computed(() => editor.chapterRows)
 
-/**
- * Narrowing lives in the store because moving up and down walks what is on
- * screen, and only the store is asked to do that.
- */
-const query = computed({
-  get: () => editor.labelQuery,
-  set: (value: string) => {
-    editor.labelQuery = value
-  },
-})
-const filtering = computed(() => query.value.trim().length > 0)
+const filtering = computed(() => editor.labelFiltering)
 
 const emptyNote = computed(() => {
   if (!project.isOpen) return '尚未開啟專案'
@@ -207,7 +178,7 @@ const sequence = computed(() =>
 )
 
 const scrollEl = ref<HTMLElement | null>(null)
-const searchEl = ref<HTMLInputElement | null>(null)
+const filterBox = useTemplateRef<InstanceType<typeof LabelFilterBox>>('filterBox')
 
 /**
  * Every locked block in the chapter, worked out once per tree rather than once
@@ -372,13 +343,11 @@ function onChanged(
 }
 
 /**
- * Escape hands the list back rather than undoing the search. Narrowing is
- * something looked at, not a layer to back out of — the cross is what ends it,
+ * Escape hands the list back rather than undoing the narrowing. Narrowing is
+ * something looked at, not a layer to back out of — clearing is what ends it,
  * and it is on screen the whole time it is in force.
  */
-function onSearchKey(e: KeyboardEvent) {
-  if (e.key !== 'Escape') return
-  e.preventDefault()
+function onSearchLeave() {
   const first = rows.value.find((r): r is LabelRow => r.kind === 'label')
   if (first === undefined) return
   const block = first.blocks[0]
@@ -391,8 +360,7 @@ useEventListener(window, 'keydown', (e) => {
   const wants = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f'
   if (!wants && !(e.key === '/' && !ownsKeyboard(document.activeElement))) return
   e.preventDefault()
-  searchEl.value?.focus()
-  searchEl.value?.select()
+  filterBox.value?.focus()
 })
 
 function onInputKey(e: KeyboardEvent) {

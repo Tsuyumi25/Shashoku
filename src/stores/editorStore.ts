@@ -15,6 +15,7 @@ import type { ProjectFile } from '@/types/project'
 import { useBookMetaStore } from '@/stores/bookMetaStore'
 import { useCardStore } from '@/stores/cardStore'
 import { useNoticeStore } from '@/stores/noticeStore'
+import { useThreadStore } from '@/stores/threadStore'
 import {
   useProjectStore,
   type FaceState,
@@ -45,7 +46,8 @@ import { numberPage } from '@shared/page/numbers'
 import { hasEdge, type ReadingEdge } from '@shared/page/readingGraph'
 import { flattenLayerRows } from '@/lib/layerRows'
 import type { LayerPlace } from '@/lib/layerTransform'
-import { buildLabelRows, chapterStops, type ChapterRow } from '@/lib/labelRows'
+import { buildLabelRows, chapterStops, type ChapterRow, type LabelRow } from '@/lib/labelRows'
+import { liveLines, subjectAnswers, subjectOfRow, type FilterLines } from '@/lib/labelFilter'
 import type { AppearanceKind, AppearanceTarget } from '@/lib/appearance'
 import type { MaskBrushMode } from '@/lib/selection/brushMask'
 import type { MaskTarget } from '@/lib/selection/mask'
@@ -505,21 +507,79 @@ export const useEditorStore = defineStore('editor', () => {
   }
 
   /**
-   * What the label list is being narrowed to. Held here because moving up and
-   * down has to walk what is on screen, and what is on screen is whatever
-   * survived this.
+   * What the label list is being narrowed to: the words searched for and the
+   * lines of pills. Held here because moving up and down has to walk what is
+   * on screen, and what is on screen is whatever survived these.
    */
   const labelQuery = ref('')
+  const labelFilterLines = ref<FilterLines>([])
 
-  /** The label list as it is being shown, filter and all. */
+  /**
+   * The rows the narrowing let through when it was last set, by key. The list
+   * shows these rather than whatever matches now, so a row edited out of the
+   * answer stays where it is until the narrowing is asked again — vanishing
+   * under the pointer, it would hand the next click to the row below.
+   */
+  const labelSnapshot = shallowRef<ReadonlySet<string> | null>(null)
+  const labelFiltering = computed(() => labelSnapshot.value !== null)
+
+  /** The narrowings asked this session, newest first, for the picker to offer again. */
+  const labelHistory = ref<readonly { lines: FilterLines; query: string }[]>([])
+  const LABEL_HISTORY_LIMIT = 5
+
+  function rememberLabelFilter() {
+    const entry = { lines: liveLines(labelFilterLines.value), query: labelQuery.value.trim() }
+    if (entry.query === '' && entry.lines.length === 0) return
+    const key = JSON.stringify(entry)
+    labelHistory.value = [entry, ...labelHistory.value.filter((h) => JSON.stringify(h) !== key)].slice(0, LABEL_HISTORY_LIMIT)
+  }
+
+  function labelKeep(lines: FilterLines): ((row: LabelRow) => boolean) | undefined {
+    if (liveLines(lines).length === 0) return undefined
+    const registry = useProjectStore().header.tags
+    const threads = useThreadStore().byBlock
+    const side = textSide.value
+    return (row) => subjectAnswers(subjectOfRow(row, side, (id) => threads.get(id)), lines, registry)
+  }
+
+  /** The rows `lines` and `query` let through right now, ignoring what was held. */
+  function narrowedRows(lines: FilterLines, query: string): ChapterRow[] {
+    const project = useProjectStore()
+    return buildLabelRows(project.files, textSide.value, project.activeFace, query, labelKeep(lines))
+  }
+
+  const labelKeysOf = (rows: readonly ChapterRow[]) => rows.flatMap((r) => (r.kind === 'label' ? [r.key] : []))
+
+  function refreshLabelFilter() {
+    const active = labelQuery.value.trim() !== '' || liveLines(labelFilterLines.value).length > 0
+    labelSnapshot.value = active ? new Set(labelKeysOf(narrowedRows(labelFilterLines.value, labelQuery.value))) : null
+  }
+
+  /** Rows still held from the last narrowing that no longer answer it. */
+  const staleLabelKeys = computed<ReadonlySet<string>>(() => {
+    const held = labelSnapshot.value
+    if (held === null) return new Set()
+    const live = new Set(labelKeysOf(narrowedRows(labelFilterLines.value, labelQuery.value)))
+    return new Set([...held].filter((key) => !live.has(key)))
+  })
+
   /**
    * The label list as it stands, built once for the list to draw and every
    * step through it to walk: rebuilt on each step, a held key spent its frames
    * relaying out the whole chapter.
    */
-  const chapterRows = computed<ChapterRow[]>(() =>
-    buildLabelRows(useProjectStore().files, textSide.value, useProjectStore().activeFace, labelQuery.value),
-  )
+  const chapterRows = computed<ChapterRow[]>(() => {
+    const project = useProjectStore()
+    const held = labelSnapshot.value
+    return held === null
+      ? buildLabelRows(project.files, textSide.value, project.activeFace)
+      : buildLabelRows(project.files, textSide.value, project.activeFace, '', (row) => held.has(row.key))
+  })
+
+  /** Every sentence the list is showing, selected — what "select the result" means. */
+  function selectShownLabels() {
+    selectMany(chapterRows.value.flatMap((r) => (r.kind === 'label' ? r.blocks.map((b) => b.id) : [])), false)
+  }
 
   function shownRows(): ChapterRow[] {
     return chapterRows.value
@@ -3434,6 +3494,17 @@ export const useEditorStore = defineStore('editor', () => {
     return deleted
   }
 
+  watch([labelQuery, labelFilterLines, textSide, () => useProjectStore().activeFace], refreshLabelFilter, { flush: 'sync' })
+  watch(
+    () => useProjectStore().shashokuDir,
+    () => {
+      labelQuery.value = ''
+      labelFilterLines.value = []
+      labelHistory.value = []
+    },
+    { flush: 'sync' },
+  )
+
   return {
     currentPageId,
     selectedIds,
@@ -3446,6 +3517,14 @@ export const useEditorStore = defineStore('editor', () => {
     extendSelectionTo,
     collapsedLayerIds,
     labelQuery,
+    labelFilterLines,
+    labelFiltering,
+    labelHistory,
+    rememberLabelFilter,
+    staleLabelKeys,
+    refreshLabelFilter,
+    selectShownLabels,
+    narrowedRows,
     tool,
     setTool,
     textSide,

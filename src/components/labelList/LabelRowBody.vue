@@ -92,6 +92,7 @@
           <span class="min-w-0 truncate">{{ tag }}</span>
         </span>
       </div>
+      <span v-if="stale" class="text-[10px] text-primary">已不符合</span>
     </div>
 
     <button
@@ -177,6 +178,9 @@ const editing = computed(() => {
 
 const selected = computed(() => rowSelected(props.row, editor.selectedIds))
 
+/** Held from the last narrowing although an edit since has taken it out of the answer. */
+const stale = computed(() => props.row.kind === 'label' && editor.staleLabelKeys.has(props.row.key))
+
 const tone = computed(() => {
   const row = props.row
   const free = row.kind === 'block' || row.lane === undefined
@@ -185,6 +189,7 @@ const tone = computed(() => {
     !editing.value && 'select-none',
     row.kind === 'label' && row.lane !== undefined && 'rail-held',
     !editing.value && !props.filtering && free && 'cursor-grab',
+    stale.value && 'row-stale',
   ]
 })
 
@@ -328,6 +333,13 @@ function toggleThread() {
 <style scoped>
 .row-content {
   grid-column: 2;
+}
+.row-stale {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent 0 6px,
+    color-mix(in oklch, var(--primary) 9%, transparent) 6px 12px
+  );
 }
 
 /*

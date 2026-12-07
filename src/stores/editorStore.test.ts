@@ -2978,6 +2978,21 @@ describe('moving through a narrowed list', () => {
     editor.selectLabelBy(1)
     expect(editor.cursorId).toBe('c')
   })
+
+  it('keeps a sentence an edit took out of the answer until the narrowing is asked again', () => {
+    const { editor } = open()
+    const project = useProjectStore()
+    const shown = () => editor.chapterRows.filter((r) => r.kind === 'label').length
+    editor.labelQuery = 'そう'
+
+    project.updateLabelText('001.png', 'a', 'ちがう')
+    expect(shown()).toBe(2)
+    expect(editor.staleLabelKeys.size).toBe(1)
+
+    editor.refreshLabelFilter()
+    expect(shown()).toBe(1)
+    expect(editor.staleLabelKeys.size).toBe(0)
+  })
 })
 
 describe('drawing lines between text objects', () => {
